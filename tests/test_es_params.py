@@ -47,6 +47,40 @@ class SearchKwargsTest(unittest.TestCase):
         self.assertEqual(search_kwargs({}), {})
 
 
+class NoPositionalArgumentsTest(unittest.TestCase):
+    """A guard against the other half of the same trap.
+
+    `elasticsearch-py` 8 refuses positional arguments on the API methods — `es.get("nyx_app",
+    id=…)` and `es.indices.get_mapping("nyx_app")` raised `TypeError` where the OpenSearch client
+    accepted them, which took the Activity, Lambda and every Postgres-backed page down with a
+    500 the moment the client changed. The methods must be called with keywords.
+    """
+
+    CLIENTS = {"es", "state.es", "es_client", "elk", "self.es"}
+    METHODS = {"get", "search", "index", "update", "delete", "bulk", "count", "msearch",
+               "scroll", "clear_scroll", "exists", "get_source", "get_mapping", "create",
+               "delete_by_query", "update_by_query", "msearch_template", "field_caps"}
+
+    def test_no_call_passes_its_arguments_by_position(self):
+        found = []
+        for path in sorted(SOURCES.rglob("*.py")):
+            tree = ast.parse(path.read_text())
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Call) or not node.args:
+                    continue
+                if not isinstance(node.func, ast.Attribute):
+                    continue
+                if node.func.attr not in self.METHODS:
+                    continue
+                owner = ast.unparse(node.func.value)
+                if owner in self.CLIENTS or (owner in self.CLIENTS and ".indices" in owner) \
+                        or owner.split(".")[0] in {"es", "state"} and ("es" == owner.split(".")[-1]
+                                                                     or ".indices" in owner):
+                    found.append(f"{path.relative_to(SOURCES)}:{node.lineno} {ast.unparse(node)[:80]}")
+        self.assertEqual(found, [], "elasticsearch-py 8 refuses positional arguments: "
+                                    "pass index=…, id=…, searches=… by keyword")
+
+
 class NoBodyParameterTest(unittest.TestCase):
     """A guard, not a feature: `body=` must not come back."""
 

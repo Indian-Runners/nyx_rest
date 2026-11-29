@@ -144,6 +144,18 @@ def can_use_indice(indice, user, query):
         }
     logger.info(query)
 
+    # The caller's query is not always a `bool/must` list: a screen with no filter sends
+    # `{"match_all": {}}`, and a query built around `filter` or `should` has no `must` at all.
+    # Both used to raise `KeyError: 'bool'` and turn a working page into a 500. The query is
+    # wrapped instead of replaced, so that the restriction added below still applies to the
+    # question the caller actually asked.
+    if not isinstance(query, dict):
+        query = {}
+    if not isinstance(query.get("bool"), dict):
+        query = {"bool": {"must": [query] if query else []}}
+    elif "must" not in query["bool"]:
+        query["bool"] = {**query["bool"], "must": []}
+
     queryindex = -1
     for index, que in enumerate(query["bool"]["must"]):
         if "query_string" in que:

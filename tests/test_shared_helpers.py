@@ -303,7 +303,7 @@ class GetAppByIdTests(unittest.TestCase):
         self.assertEqual(first["_source"]["title"], "Conso")
         self.assertEqual(second, first)
         self.assertEqual(es.get.call_count, 1, "the document is cached for 30 s")
-        es.get.assert_called_with("nyx_app", id="id_cache_ttl")
+        es.get.assert_called_with(index="nyx_app", id="id_cache_ttl")
 
 
 class FakeAdConnection:

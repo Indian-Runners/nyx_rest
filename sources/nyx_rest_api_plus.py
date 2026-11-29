@@ -304,6 +304,21 @@ v3.22.44 29/Nov/2026 No call site hands the client a raw `body` any more
   returned **identical** totals, document ids and bucket counts. `tests/test_es_params.py` pins
   the translation and fails the build if `body=` or `ignore=` comes back at any call site.
   **685 tests**.
+
+v3.22.45 29/Nov/2026 Three positional calls the client refuses, and a query that had no `bool`
+  v3.22.44 deployed cleanly but broke three pages in production: Activity, Lambda, and every
+  application backed by Postgres. `elasticsearch-py` 8 rejects positional arguments where the
+  OpenSearch client accepted them, and three call sites were still written that way —
+  `es.indices.get_mapping(index)`, `es.get("nyx_app", id=…)` and `es.msearch(ndjson)` — all three
+  raising `TypeError: Positional arguments can't be used with Elasticsearch API methods` inside
+  a route, which Flask turns into a bare 500. The msearch now hands the client the list of
+  searches it expects. `tests/test_es_params.py::NoPositionalArgumentsTest` walks the AST and
+  fails the build if a positional call comes back.
+  The same pages also failed whenever a screen sent a query with no `bool/must` (a plain
+  `{"match_all": {}}`), because `can_use_indice` read `query["bool"]["must"]` and raised
+  `KeyError: 'bool'`. The query is now wrapped — as the only clause of a `bool/must` — instead of
+  being replaced, so the restriction it applies still covers the question the caller asked.
+  **686 tests**.
 """
 
 import json

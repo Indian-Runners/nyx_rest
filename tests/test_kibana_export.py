@@ -19,6 +19,7 @@ open, in the format they asked for.
 import csv
 import sys
 import tempfile
+import json
 import unittest
 from pathlib import Path
 
@@ -63,7 +64,11 @@ class FakeCluster:
         self.error = error
         self.matchrequests = []
 
-    def msearch(self, matchrequest):
+    def msearch(self, matchrequest=None, searches=None, **kwargs):
+        # The client takes `searches=` (a list); the assertions below read the ndjson text that
+        # used to be passed, so the fake turns the list back into text.
+        if searches is not None and matchrequest is None:
+            matchrequest = "".join(json.dumps(search) + "\n" for search in searches)
         self.matchrequests.append(matchrequest)
         if self.error is not None:
             raise self.error
