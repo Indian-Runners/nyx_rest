@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from flask import request
 from flask_restx import Resource, fields
 
+from es_params import search_kwargs
 import state
 from middleware import token_required
 from config_bundle import (
@@ -32,7 +33,7 @@ def _search_all(index, size=10000):
     """All documents of an index, ignoring an index that does not exist yet."""
     body = {"size": size, "query": {"match_all": {}}}
     try:
-        response = state.es.search(index=index, body=body)
+        response = state.es.search(index=index, **search_kwargs(body))
     except Exception:
         logger.info("configuration bundle: index %s not readable, treated as empty", index)
         return []
@@ -143,7 +144,7 @@ def register(app, api, name_space):
                 }
 
             try:
-                result = state.es.bulk(body=body)
+                result = state.es.bulk(operations=body)
             except Exception:
                 logger.error("configuration bundle: bulk failed", exc_info=True)
                 return {"error": "APPLY_FAILED", "details": ["bulk request rejected"]}

@@ -9,6 +9,7 @@ from datetime import timedelta
 
 from cachetools import cached, LRUCache, TTLCache
 
+from es_params import search_kwargs
 from lib.exportnames import export_name
 
 
@@ -175,8 +176,8 @@ def loadData(es,conn,index,data,doc_type,download,cui,is_rest_api,user,outputfor
     if fromval ==0:        
         response = es.search(
             index=index,
-            body=json.dumps(data),
             scroll='1m',
+            **search_kwargs(data),
         )
         hits=[]
         aggs=[]
@@ -206,7 +207,7 @@ def loadData(es,conn,index,data,doc_type,download,cui,is_rest_api,user,outputfor
     else:
         response = es.search(
             index=index,
-            body=json.dumps(data)
+            **search_kwargs(data)
         )
         logger.info("HELLO")
         hits=response["hits"]["hits"]
@@ -227,7 +228,7 @@ def loadData(es,conn,index,data,doc_type,download,cui,is_rest_api,user,outputfor
         hits=applyPrivileges(hits,user,cui[2])    
 
     if fromval ==0: 
-        res2=es.clear_scroll(body={'scroll_id': scroll_ids})
+        res2=es.clear_scroll(scroll_id=scroll_ids)
     
     if not download:
         return {'error':"","took":round(datetime.now().timestamp()-start,2),"total":total,"records":hits,"aggs":aggs}

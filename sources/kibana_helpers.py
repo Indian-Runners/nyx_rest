@@ -8,6 +8,7 @@ import logging
 
 import prison
 
+from es_params import search_kwargs
 import state
 
 logger = logging.getLogger()
@@ -150,7 +151,7 @@ def get_dict_dashboards(es):
             }
         }
     }
-    res = es.search(index=".kibana*", body=query, size=10000)
+    res = es.search(index=".kibana*", size=10000, **search_kwargs(query))
     return {dash['_id'].split(':')[-1]: dash for dash in res['hits']['hits']}
 
 
@@ -158,7 +159,7 @@ def computeMenus(usr, token, apptag):
     from es_helpers import refresh_translations, get_translated_item
 
     refresh_translations()
-    res3 = state.es.search(size=1000, index="nyx_app", body={"sort": [{"order": "asc"}]})
+    res3 = state.es.search(size=1000, index="nyx_app", sort=[{"order": "asc"}])
     dict_dashboard = get_dict_dashboards(state.es)
 
     categories = {}
@@ -214,7 +215,7 @@ def computeMenus(usr, token, apptag):
                 logger.warning('we have to update database !!!')
                 app_to_index = appl.copy()
                 del app_to_index['rec_id']
-                state.es.index(index=app['_index'], id=app['_id'], body=app_to_index)
+                state.es.index(index=app['_index'], id=app['_id'], document=app_to_index)
 
         if appl["category"] not in categories:
             categories[appl["category"]] = {"subcategories": {}}

@@ -14,6 +14,7 @@ import pandas as pd
 from flask import request, jsonify
 from flask_restx import Resource, fields
 
+from es_params import search_kwargs
 import state
 from config import settings
 from middleware import (
@@ -186,7 +187,7 @@ def register(app, api, name_space):
                         }
                         query["query"]["bool"]["must"].append(newobj)
 
-                    res = state.es.search(index=app["config"]["index"], body=query)
+                    res = state.es.search(index=app["config"]["index"], **search_kwargs(query))
                     queryf["buckets"] = res["aggregations"][qcol].get("buckets", [])
 
             return {"error": "", "queryfilters": app["config"]["queryfilters"]}
@@ -575,9 +576,12 @@ def register(app, api, name_space):
                     return {'error': "not found"}, 412
             conditional = write_condition(precondition)
             try:
-                data = request.data.decode("utf-8")
+                # The document is parsed once, for every index: the client serialises a
+                # dictionary itself, so it is the dictionary that is written, not the text it
+                # came in as (a string was accepted as a raw `body` and would now be indexed as
+                # one JSON string).
+                dataobj = json.loads(request.data.decode("utf-8"))
                 if index == "nyx_user":
-                    dataobj = json.loads(data)
                     from passlib.hash import pbkdf2_sha256
                     from password_policy import generate_temporary_password
                     provided = dataobj.get("password") or ""
@@ -616,8 +620,7 @@ def register(app, api, name_space):
                         # chosen one.
                         dataobj["password"] = pbkdf2_sha256.hash(generate_temporary_password())
                         dataobj["mustResetPassword"] = True
-                    data = json.dumps(dataobj)
-                indexed = state.es.index(index=index, body=data, id=object, **conditional)
+                indexed = state.es.index(index=index, document=dataobj, id=object, **conditional)
 
                 if index == "nyx_user":
                     # An administrator may have just disabled the account: the cached answer is

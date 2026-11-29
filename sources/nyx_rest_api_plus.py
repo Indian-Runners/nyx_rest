@@ -286,6 +286,24 @@ v3.22.43 29/Nov/2026 The client gets a host it accepts, so the API boots again
   duplication that made the two disagree (`nyx_rest_helper` skipped the port when the URL had a
   scheme) is gone, and six tests pin the production value verbatim. Covered by
   `tests/test_helper_settings.py::ElkHostTest`.
+
+v3.22.44 29/Nov/2026 No call site hands the client a raw `body` any more
+  `elasticsearch-py` 8 deprecates `body=` and the 9.x client removes it, so the 23 call sites
+  that still passed one would have failed at the next major. They now pass the body's keys as
+  named arguments; the translation lives in `es_params.search_kwargs()`, which renames the five
+  keys the client renamed (`aggs`, `_source`, `_source_includes`, `_source_excludes`, `from`) and
+  forwards the rest unchanged. `bulk(body=…)` became `bulk(operations=…)`, `update(body={"doc":
+  …})` became `doc=…`, `clear_scroll(body={"scroll_id": …})` became `scroll_id=…`, and
+  `index(body=…)` became `document=…` — which also stops `data.py` from sending a document as
+  the JSON *text* it arrived in: a string was accepted as a raw body, and would have been
+  indexed as one string. The `try/except TypeError` that guessed between the old clients'
+  spellings in `auth.py` is gone.
+  Verified against the production cluster before deploying: nine queries (the login lookup with
+  its boost, an `ids` lookup, the translations, the app list with a sort, a `terms` aggregation,
+  the Kibana dashboards, `from`/`size`, `_source`, and an empty body) run in both spellings
+  returned **identical** totals, document ids and bucket counts. `tests/test_es_params.py` pins
+  the translation and fails the build if `body=` or `ignore=` comes back at any call site.
+  **685 tests**.
 """
 
 import json

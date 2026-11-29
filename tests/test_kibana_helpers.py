@@ -200,8 +200,8 @@ class FakeMenuES:
             return {"hits": {"hits": copy.deepcopy(self.apps)}}
         return {"hits": {"hits": copy.deepcopy(self.dashboards)}}
 
-    def index(self, index=None, id=None, body=None, **kwargs):
-        self.indexed.append((index, id, body))
+    def index(self, index=None, id=None, body=None, document=None, **kwargs):
+        self.indexed.append((index, id, document if document is not None else body))
         return {"result": "updated"}
 
 

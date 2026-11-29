@@ -105,7 +105,17 @@ class FakeES:
             return [name for name in self.docs if name.startswith(prefix)]
         return [index]
 
-    def search(self, index=None, body=None, size=None, **kwargs):
+    def search(self, index=None, body=None, size=None, query=None, **kwargs):
+        # The real client (elasticsearch-py 8) takes the body's keys as named arguments —
+        # `query=`, `size=`, `sort=` … — and `body=` is deprecated. The fake reassembles a body
+        # from those arguments so that a test can keep asserting on the query it expects.
+        named = {key: value for key, value in kwargs.items() if key != "body"}
+        if query is not None:
+            named["query"] = query
+        if size is not None:
+            named["size"] = size
+        if named:
+            body = {**(body or {}), **named}
         self.calls.append(("search", index, body))
         self.searches.append((index, body))
         if isinstance(body, str):
@@ -194,7 +204,9 @@ class FakeES:
         return {"result": "created", "_id": id,
                 "_seq_no": self.seq[(index, id)], "_primary_term": 1}
 
-    def update(self, index=None, id=None, body=None, **kwargs):
+    def update(self, index=None, id=None, body=None, doc=None, **kwargs):
+        if doc is not None:
+            body = {"doc": doc}
         """Partial update, like the real client: `{"doc": {...}}` merges into the document.
 
         The preferences route is the first caller; a fake that ignored the write would let it

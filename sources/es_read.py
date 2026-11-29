@@ -13,6 +13,7 @@ has a `doc_type` parameter, so the second call each of these had for ES 6 could 
 """
 
 import logging
+from es_params import search_kwargs
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +34,7 @@ def find_user_by_login(es, login):
     """
     body = {"size": 1, "query": {"term": {"login.keyword": str(login).lower()}}}
     try:
-        res = es.search(index="nyx_user", body=body)
+        res = es.search(index="nyx_user", **search_kwargs(body))
     except Exception:
         logger.warning("recherche par login impossible", exc_info=True)
         return None

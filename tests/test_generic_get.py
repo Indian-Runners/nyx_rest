@@ -5,6 +5,7 @@ server whether the address is free. A 404 there is therefore an expected answer,
 incident — and yet it went into the error counter.
 """
 
+from fake_body import as_body
 import sys
 import unittest
 from pathlib import Path
@@ -36,8 +37,8 @@ class FakeES:
             return {"_id": id, "_index": index, "_source": self.documents[id]}
         raise NotFoundError(f"{index}/{id} not found")
 
-    def search(self, index, body=None):
-        self.calls.append(("search", index, body))
+    def search(self, index, body=None, **kwargs):
+        self.calls.append(("search", index, as_body({"body": body, **kwargs})))
         return {"hits": {"hits": self.search_hits}}
 
 
