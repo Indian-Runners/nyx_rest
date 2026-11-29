@@ -273,6 +273,19 @@ v3.22.42 29/Nov/2026 The Elasticsearch client is elasticsearch-py 8, not the Ope
   read-only against the production cluster 8.19.23: `info`, `health`, `_cat/indices`, a `search`
   with `body=`, `get_mapping` and a `get` with `ignore=[404]`. `body=` and `ignore=` now emit
   DeprecationWarnings — the next cleanup, not a breakage. **674 tests**, coverage 82 %.
+
+v3.22.43 29/Nov/2026 The client gets a host it accepts, so the API boots again
+  v3.22.42 was deployed and **took the API down**: `ELK_URL` in production is the bare service
+  name `elasticsearch`, the branch built `http://elasticsearch`, and `elasticsearch-py` 8 raises
+  `ValueError: URL must include a 'scheme', 'host', and 'port' component` where the previous
+  client defaulted the port to 9200. Every worker failed at import; gunicorn only said
+  `Worker failed to boot.` and the traceback sat in the log file, so the container was rolled
+  back to v3.22.41 within minutes. `Settings.elk_host()` now builds the host in one place —
+  scheme from `ELK_SSL`, port from `ELK_PORT` when the value does not carry one, a value that
+  brings its own scheme used as it is — and both processes build their client from it. The
+  duplication that made the two disagree (`nyx_rest_helper` skipped the port when the URL had a
+  scheme) is gone, and six tests pin the production value verbatim. Covered by
+  `tests/test_helper_settings.py::ElkHostTest`.
 """
 
 import json
@@ -435,15 +448,16 @@ state.conn = amqstompclient.AMQClient(
 # ---------------------------------------------------------------------------
 logger.info(settings.ELK_SSL)
 
+host = settings.elk_host()
 if settings.ELK_SSL:
     state.es = ES(
-        hosts=[f"https://{settings.ELK_URL}"],
+        hosts=[host],
         basic_auth=(settings.ELK_LOGIN, settings.ELK_PASSWORD),
         verify_certs=False,
         ssl_show_warn=False,
     )
 else:
-    state.es = ES(hosts=[f"http://{settings.ELK_URL}"])
+    state.es = ES(hosts=[host])
 
 # ---------------------------------------------------------------------------
 # Background thread (API call history + life-sign)

@@ -372,16 +372,11 @@ connectionparameters={"conn":conn}
 es=None
 logger.info(settings.ELK_SSL)
 
+host_params = settings.elk_host()
+logger.info("ELK Host Params:"+str(host_params))
 if settings.ELK_SSL:
-    elk_url = settings.ELK_URL
-    if elk_url.startswith('http://') or elk_url.startswith('https://'):
-        host_params = elk_url
-    else:
-        host_params = f"https://{elk_url}:{settings.ELK_PORT}"
-    logger.info("ELK Host Params:"+str(host_params))
     es = ES(hosts=[host_params], basic_auth=(settings.ELK_LOGIN, settings.ELK_PASSWORD), verify_certs=False)
 else:
-    host_params=f"http://{settings.ELK_URL}:{settings.ELK_PORT}"
     es = ES(hosts=[host_params])
 
 
