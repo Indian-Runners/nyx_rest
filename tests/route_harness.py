@@ -76,6 +76,9 @@ class FakeES:
         self.written = []
         self.deleted = []
         self.searches = []
+        # Suppression en masse : les opérations envoyées, et le statut voulu par (index, id).
+        self.bulk_operations = []
+        self.bulk_status = {}
         # (index, id) -> current `_seq_no`, incremented by each write. A pre-existing
         # fixture starts at 0, as the first operation in a shard does, and `delete` with
         # `if_seq_no` compares against it. `primary_term` stays 1: only a shard recovery
@@ -237,6 +240,32 @@ class FakeES:
         self.deleted.append((index, id))
         (self.docs.get(index) or {}).pop(id, None)
         return {"result": "deleted"}
+
+    def bulk(self, operations=None, body=None, **kwargs):
+        """One item per operation, like the cluster: `delete` succeeds unless a test says otherwise.
+
+        The routes send `operations=` now; `body=` stays accepted so an older call site is not
+        silently ignored. A 404 counts as deleted (the row is gone either way) and is left to the
+        caller to read as it wants.
+        """
+        if operations is None:
+            operations = json.loads(body) if isinstance(body, str) else (body or [])
+        self.bulk_operations.append(list(operations))
+        items = []
+        for operation in operations:
+            action, meta = next(iter(operation.items()))
+            status = self.bulk_status.get((meta.get("_index"), meta.get("_id")), 200)
+            item = {"_index": meta.get("_index"), "_id": meta.get("_id"), "status": status}
+            if status == 200:
+                item["result"] = "deleted"
+                (self.docs.get(meta.get("_index")) or {}).pop(meta.get("_id"), None)
+                self.deleted.append((meta.get("_index"), meta.get("_id")))
+            elif status == 404:
+                item.update({"result": "not_found"})
+            else:
+                item["error"] = {"type": "some_error", "reason": "refused"}
+            items.append({action: item})
+        return {"items": items}
 
     # -- test helpers -------------------------------------------------
     def written_on(self, index):
