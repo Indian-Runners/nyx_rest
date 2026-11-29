@@ -330,6 +330,17 @@ v3.22.46 29/Nov/2026 The client's responses serialise, so a module's details sho
   `es_params.unwrap_response()`, and leaves every other type to Flask's own handler — datetimes
   and decimals included. Covered by `tests/test_es_params.py::UnwrapResponseTest`, which also
   fails if the provider stops being installed. **689 tests**.
+
+v3.22.47 29/Nov/2026 A response is not a dict, so generating a report said "unknown report"
+  Generating a report answered 404 `{"error": "unknown report"}` for definitions that exist:
+  `reports.load_definition()` guards its read with `isinstance(hit, dict)`, and the client's
+  `ObjectApiResponse` inherits from `ApiResponse` — **not from `dict`, and not from
+  `collections.abc.Mapping` either** — so the guard was false and the definition was discarded
+  after a successful read. The same guard in `data.py` meant a write never returned its
+  `_seq_no`, so a screen that saves twice asserted a stale version and got a 409 on its own
+  second save. Both now unwrap the response through `es_params.as_dict()`.
+  `tests/test_es_params.py::AsDictTest` covers the unwrapping and fails first if the transport
+  ever starts returning real dictionaries. **692 tests**.
 """
 
 import json
