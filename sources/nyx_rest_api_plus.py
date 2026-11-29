@@ -361,6 +361,15 @@ v3.22.49 29/Nov/2026 v3.22.48 shipped the mass-delete routes without registering
   a file that exists, a suite that passes, and nothing mounted.
   `tests/test_es_params.py::RouteRegistrationTest` walks `routes/*.py` and fails the build when a
   module is neither imported nor registered. **702 tests**.
+
+v3.22.50 29/Nov/2026 a finished export announces itself to the browser
+  A large export is still written by `nyx_rest_helper` into the folder nginx serves, and the mail
+  still goes out, but the worker now also publishes on `/topic/TO_UI` — the channel the report
+  runner already uses — with `notif_code: "export_ready"` and the URL it just wrote. The console
+  shows it as a notification with a link, so the caller no longer has to open the mailbox to find
+  a file that existed seconds after the request.
+  The link is the one the worker produced, never a value from the message; a broker that cannot
+  publish is logged and does not cost the caller its file. **709 tests**.
 """
 
 import json
