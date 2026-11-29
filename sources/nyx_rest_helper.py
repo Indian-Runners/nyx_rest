@@ -163,8 +163,8 @@ def messageReceived(destination,message,headers):
             return
         mes["user"]=user
         res=remoteLoadData(mes)
-        sendMail(res,mes)
         notify_export_ready(mes,res)
+        sendMail(res,mes)
 
     if "LOAD_PGDATA" in destination:
         mes=json.loads(message)
@@ -177,8 +177,8 @@ def messageReceived(destination,message,headers):
         # the recipient is the real one, and that is all this path can promise for now.
         mes["user"]=user
         res=remoteLoadPGData(mes)
-        sendMail(res,mes)
         notify_export_ready(mes,res)
+        sendMail(res,mes)
 
     if "LOAD_KIBANA" in destination:
         mes=json.loads(message)
@@ -198,8 +198,8 @@ def messageReceived(destination,message,headers):
         res["file"]="./outputs/"+res["fileName"]
         res["took"]=res["timing"]["load"]+res["timing"]["export"]+res["timing"]["process"]
         #res=remoteLoadData(mes)
-        sendMail(res,mes)
         notify_export_ready(mes,res)
+        sendMail(res,mes)
 
     logger.debug("<== "*10)
 
@@ -214,6 +214,9 @@ def notify_export_ready(mes, res):
     was the mail: an open console learned nothing, and the caller had to wait for an attachment to
     discover a file that already existed. The report runner already announces its finished jobs
     this way, so an export uses the same channel and the same message shape.
+
+    It is called before `sendMail`, which re-raises: a refused SMTP login (seen in production) used
+    to abort the whole handler, and the announcement depends on neither the mailbox nor the zips.
     """
     try:
         if not isinstance(res, dict) or res.get("error") or not res.get("url"):
