@@ -14,7 +14,7 @@ from pathlib import Path
 SOURCES = Path(__file__).resolve().parents[1] / "sources"
 sys.path.insert(0, str(SOURCES))
 
-from es_params import search_kwargs  # noqa: E402
+from es_params import search_kwargs, unwrap_response  # noqa: E402
 
 # Methods of the client that used to take `body` as their second argument.
 BODY_METHODS = {"search", "count", "index", "update", "bulk", "clear_scroll", "delete_by_query",
@@ -105,6 +105,25 @@ class NoBodyParameterTest(unittest.TestCase):
                          "elasticsearch-py 8 deprecates body= and ignore=, and 9 removes them: "
                          "pass the keys as named arguments (es_params.search_kwargs) and "
                          "es.options(ignore_status=…) instead")
+
+
+class UnwrapResponseTest(unittest.TestCase):
+    """`ObjectApiResponse` serialises to nothing: Flask answered a bare 500 on module details."""
+
+    class Response:
+        body = {"_id": "x", "_source": {"module": "DataNode1"}}
+
+    def test_the_parsed_body_is_what_the_caller_gets(self):
+        self.assertEqual(unwrap_response(self.Response()), {"_id": "x", "_source": {"module": "DataNode1"}})
+
+    def test_anything_else_is_left_to_flasks_own_handlers(self):
+        with self.assertRaises(TypeError):
+            unwrap_response(object())
+
+    def test_the_application_installs_it_on_its_json_provider(self):
+        # A guard: without this line every route that returns a document fails at serialisation.
+        source = (SOURCES / "nyx_rest_api_plus.py").read_text()
+        self.assertIn("app.json.default = _json_default", source)
 
 
 if __name__ == "__main__":

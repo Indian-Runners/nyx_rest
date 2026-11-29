@@ -319,6 +319,17 @@ v3.22.45 29/Nov/2026 Three positional calls the client refuses, and a query that
   `KeyError: 'bool'`. The query is now wrapped — as the only clause of a `bool/must` — instead of
   being replaced, so the restriction it applies still covers the question the caller asked.
   **686 tests**.
+
+v3.22.46 29/Nov/2026 The client's responses serialise, so a module's details show again
+  Clicking a module in the console opened `/generic/nyx_module_info-2026.11/<id>` and got a 500:
+  `elasticsearch-py` 8 answers with `ObjectApiResponse`, a Mapping that reads like the dict the
+  OpenSearch client returned but that `json.dumps` refuses — and Flask serialises the route's
+  answer with `json.dumps`. Every route returning a document (module details, an alert, an app)
+  therefore failed after the query had already succeeded, with a 500 that carried no trace of
+  the query. The applications's JSON provider now unwraps the response through
+  `es_params.unwrap_response()`, and leaves every other type to Flask's own handler — datetimes
+  and decimals included. Covered by `tests/test_es_params.py::UnwrapResponseTest`, which also
+  fails if the provider stops being installed. **689 tests**.
 """
 
 import json
@@ -391,6 +402,24 @@ if not settings.COOKIESECURE:
 # Flask + Flask-RESTX app setup
 # ---------------------------------------------------------------------------
 app = Flask(__name__, static_folder='temp', static_url_path='/temp')
+
+# The client answers with `ObjectApiResponse` (see `es_params.unwrap_response`): every route that
+# returns a document or a search result would otherwise fail at serialisation time, with a 500
+# that carries no trace of the query behind it. Flask keeps its own handler for everything that
+# is not an Elasticsearch response.
+from es_params import unwrap_response as _unwrap_response  # noqa: E402
+
+_flask_json_default = app.json.default
+
+
+def _json_default(obj):
+    try:
+        return _unwrap_response(obj)
+    except TypeError:
+        return _flask_json_default(obj)
+
+
+app.json.default = _json_default
 blueprint = Blueprint('api', __name__, url_prefix='')
 
 
