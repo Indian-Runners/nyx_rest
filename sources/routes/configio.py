@@ -143,7 +143,7 @@ def register(app, api, name_space):
                 }
 
             try:
-                result = state.es.bulk(body)
+                result = state.es.bulk(body=body)
             except Exception:
                 logger.error("configuration bundle: bulk failed", exc_info=True)
                 return {"error": "APPLY_FAILED", "details": ["bulk request rejected"]}

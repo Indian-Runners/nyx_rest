@@ -6,7 +6,6 @@ import datetime
 import pandas as pd
 from datetime import datetime
 from datetime import timedelta
-from opensearchpy.client import IndicesClient
 
 from cachetools import cached, LRUCache, TTLCache
 

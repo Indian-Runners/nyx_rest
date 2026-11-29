@@ -44,12 +44,12 @@ except Exception as exc:                # ImportError, but also binary import er
 
 
 class NotFound(Exception):
-    """Like opensearchpy: a missing document, not an outage."""
+    """Like the Elasticsearch client: a missing document, not an outage."""
     status_code = 404
 
 
 class ConflictError(Exception):
-    """Like opensearchpy: a failed precondition (`if_seq_no` no longer matches), not an outage."""
+    """Like the Elasticsearch client: a failed precondition (`if_seq_no` no longer matches), not an outage."""
     status_code = 409
 
 
@@ -162,13 +162,15 @@ class FakeES:
 
     # -- writing ---------------------------------------------------------
     def index(self, index=None, body=None, id=None, if_seq_no=None, if_primary_term=None,
-              **kwargs):
-        if "document" in kwargs:
-            # The real client is opensearchpy: it wants `body=`, and `document=` raises. Some
-            # callers try elasticsearch-py's spelling first inside a `try/except TypeError`
-            # (`record_auth_failure`), so a fake that accepted both would silently swallow the
-            # write and the test would assert on a document that was never sent.
-            raise TypeError("index() got an unexpected keyword argument 'document'")
+              document=None, **kwargs):
+        # The real client is elasticsearch-py 8.x: `document=` is the spelling it wants, and
+        # `body=` is still accepted (deprecated). The fake accepts both, so a route that uses
+        # either one writes for real — a fake that raised on one of them would swallow the
+        # write and a test would assert on a document that was never sent.
+        if document is not None:
+            if body is not None:
+                raise TypeError("index() got both `document` and `body`")
+            body = document
         # Conditional write, as the cluster does it: a version that no longer matches is a
         # 409 and nothing is written. The fake must refuse the same way, or a test would
         # "prove" the guard while the document was overwritten anyway.

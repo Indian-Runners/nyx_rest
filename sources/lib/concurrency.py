@@ -90,7 +90,7 @@ def etag_for(seq_no, primary_term):
 def is_conflict(exc):
     """True for a failed precondition, and not for an outage.
 
-    `opensearch-py` raises `ConflictError` (409) when `if_seq_no` no longer matches; the
+    `elasticsearch-py` raises `ConflictError` (409) when `if_seq_no` no longer matches; the
     name is checked as well because the clients do not all expose the same class.
     """
     return (getattr(exc, "status_code", None) == 409

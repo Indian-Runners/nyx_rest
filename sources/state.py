@@ -10,7 +10,7 @@ import threading
 from datetime import datetime, timedelta
 
 # Application metadata
-VERSION = "3.22.41"
+VERSION = "3.22.42"
 MODULE = "nyx_rest_" + str(os.getpid())
 
 # Config-derived constants (set during startup in nyx_rest_api_plus.py)
@@ -25,7 +25,7 @@ OUTPUT_URL = ""
 
 # Elasticsearch major version, read at startup and refreshed by the API-call thread. It is
 # reported (`/health`, `/metrics`, `/config`) but no longer branched on: 6 is unsupported since
-# the client installed is opensearch-py 2.x, which has no `doc_type` parameter.
+# the client installed is elasticsearch-py 8.x, which has no `doc_type` parameter.
 elkversion = 7
 
 # Service connections (set during startup)

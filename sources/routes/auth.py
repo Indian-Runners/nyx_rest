@@ -57,11 +57,7 @@ def record_auth_failure(login, ip, reason, user_agent=""):
         # attempted login, an IP and a User-Agent are personal data; they must not survive
         # indefinitely in a single index that keeps on growing.
         index = "nyx_authfail-" + datetime.utcnow().strftime("%Y.%m.%d")
-        try:
-            state.es.index(index=index, document=doc)        # elasticsearch-py 8
-        except TypeError:
-            # the client actually installed is opensearchpy, which expects body=
-            state.es.index(index=index, body=doc)
+        state.es.index(index=index, document=doc)        # elasticsearch-py 8
     except Exception:
         logger.warning("authentication failure not recorded", exc_info=True)
 

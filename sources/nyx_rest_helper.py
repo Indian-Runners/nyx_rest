@@ -21,8 +21,7 @@ from logging.handlers import TimedRotatingFileHandler
 from amqstompclient import amqstompclient
 from datetime import datetime
 from functools import wraps
-#from elasticsearch import Elasticsearch as ES, RequestsHttpConnection as RC
-from opensearchpy import OpenSearch as ES, RequestsHttpConnection as RC
+from elasticsearch import Elasticsearch as ES
 from logstash_async.handler import AsynchronousLogstashHandler
 
 from common import loadData ,kibanaData
@@ -380,7 +379,7 @@ if settings.ELK_SSL:
     else:
         host_params = f"https://{elk_url}:{settings.ELK_PORT}"
     logger.info("ELK Host Params:"+str(host_params))
-    es = ES([host_params], connection_class=RC, http_auth=(settings.ELK_LOGIN, settings.ELK_PASSWORD),  use_ssl=True ,verify_certs=False)
+    es = ES(hosts=[host_params], basic_auth=(settings.ELK_LOGIN, settings.ELK_PASSWORD), verify_certs=False)
 else:
     host_params=f"http://{settings.ELK_URL}:{settings.ELK_PORT}"
     es = ES(hosts=[host_params])

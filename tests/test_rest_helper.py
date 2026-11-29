@@ -34,7 +34,7 @@ def setUpModule():
     os.makedirs("logs", exist_ok=True)
 
     with mock.patch("amqstompclient.amqstompclient.AMQClient", return_value=mock.Mock()), \
-            mock.patch("opensearchpy.OpenSearch", return_value=mock.Mock()):
+            mock.patch("elasticsearch.Elasticsearch", return_value=mock.Mock()):
         import nyx_rest_helper
 
     helper = nyx_rest_helper
@@ -523,7 +523,7 @@ class StartupTests(unittest.TestCase):
                 mock.patch.object(source_settings, "ELK_URL", "elastic.example"), \
                 mock.patch.object(source_settings, "ELK_PORT", "9200"), \
                 mock.patch("amqstompclient.amqstompclient.AMQClient", return_value=client), \
-                mock.patch("opensearchpy.OpenSearch") as cluster, \
+                mock.patch("elasticsearch.Elasticsearch") as cluster, \
                 mock.patch("logstash_async.handler.AsynchronousLogstashHandler",
                            side_effect=lambda *a, **k: logging.NullHandler()), \
                 mock.patch("time.sleep", side_effect=sleep_once):
@@ -532,7 +532,7 @@ class StartupTests(unittest.TestCase):
                                     / "nyx_rest_helper.py"), run_name="__main__")
 
         self.assertTrue(cluster.called)
-        self.assertEqual(cluster.call_args.args[0], ["https://elastic.example:9200"],
+        self.assertEqual(cluster.call_args.kwargs["hosts"], ["https://elastic.example:9200"],
                          "the TLS branch prefixes the host it was given")
         self.assertTrue(client.send_life_sign.called)
 
@@ -567,7 +567,7 @@ class StartupTests(unittest.TestCase):
                 mock.patch.object(source_settings, "USE_LOGSTASH", False), \
                 mock.patch.object(source_settings, "ELK_URL", "https://elastic.example:9200"), \
                 mock.patch("amqstompclient.amqstompclient.AMQClient", return_value=client), \
-                mock.patch("opensearchpy.OpenSearch") as cluster, \
+                mock.patch("elasticsearch.Elasticsearch") as cluster, \
                 mock.patch("logstash_async.handler.AsynchronousLogstashHandler",
                            side_effect=lambda *a, **k: logging.NullHandler()), \
                 mock.patch("time.sleep", side_effect=sleep_once):
@@ -576,7 +576,7 @@ class StartupTests(unittest.TestCase):
                     runpy.run_path(str(Path(__file__).resolve().parents[1] / "sources"
                                         / "nyx_rest_helper.py"), run_name="__main__")
 
-        self.assertEqual(cluster.call_args.args[0], ["https://elastic.example:9200"],
+        self.assertEqual(cluster.call_args.kwargs["hosts"], ["https://elastic.example:9200"],
                          "a url with its scheme is not prefixed again")
         self.assertTrue(any("Unable to send life sign" in line for line in logs.output))
 
