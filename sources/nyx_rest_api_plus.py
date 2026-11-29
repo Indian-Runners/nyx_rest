@@ -259,6 +259,20 @@ v3.22.41 22/Nov/2026 The export worker no longer logs the password hash
   `may_export`, the mail is addressed to `user['id']`, the greeting to firstname/lastname. Both
   fields are dropped where the record is read, so nothing downstream can log them again.
   **674 tests**, coverage 82 %.
+
+v3.22.42 29/Nov/2026 The Elasticsearch client is elasticsearch-py 8, not the OpenSearch one
+  `nyx_rest` talked to Elasticsearch through `opensearch-py`, the *OpenSearch* client, and only
+  worked against an Elasticsearch server by tolerance: no `doc_type`, `body=` everywhere, and a
+  client that would not follow the next major. The dependency becomes `elasticsearch==8.19.3`,
+  the client of the server this stack pins. Three imports and two constructions change:
+  `basic_auth` replaces `http_auth`, `use_ssl` disappears (the scheme is in the host) and the
+  `requests` connection class is gone from 8.x. Two `bulk(body)` calls become `bulk(body=...)`:
+  the first positional argument of `bulk()` is now `operations`, so the old spelling would have
+  sent the ndjson as a list of operations. The calls themselves are unchanged otherwise.
+  Verified at parity with the previous client (665 tests on both sides of the change), and in
+  read-only against the production cluster 8.19.23: `info`, `health`, `_cat/indices`, a `search`
+  with `body=`, `get_mapping` and a `get` with `ignore=[404]`. `body=` and `ignore=` now emit
+  DeprecationWarnings — the next cleanup, not a breakage. **674 tests**, coverage 82 %.
 """
 
 import json
