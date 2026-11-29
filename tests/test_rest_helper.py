@@ -583,3 +583,86 @@ class StartupTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ExportNotificationTests(HelperTestCase):
+    """The export announces itself on the UI topic, and the mail still goes out.
+
+    The file was always written into the folder nginx serves, but only the mail said so: a console
+    that was open learned nothing. The gateway is the channel the report runner already uses, so an
+    export publishes there too — with the URL the worker just wrote, never one the message carries.
+    """
+
+    EXPORT = {"error": "", "took": 1, "total": 12000, "type": "direct",
+              "url": "https://energy.example/generated/export-2026.csv",
+              "file": "/tmp/export-2026.csv"}
+
+    def account(self, **fields):
+        base = {"id": "alice@example.com", "login": "alice", "language": "fr"}
+        base.update(fields)
+        return base
+
+    def published(self):
+        self.assertTrue(helper.conn.send_message.called, "nothing was published on the UI topic")
+        destination, payload = helper.conn.send_message.call_args.args
+        self.assertEqual(destination, "/topic/TO_UI")
+        return __import__("json").loads(payload)
+
+    def test_the_export_is_announced_with_its_url_and_row_count(self):
+        helper.notify_export_ready({"user": self.account()}, dict(self.EXPORT))
+
+        notification = self.published()
+        self.assertEqual(notification["login"], "alice")
+        data = notification["data"]["data"]
+        self.assertEqual(data["notif_type"], "global")
+        self.assertEqual(data["notif_code"], "export_ready")
+        self.assertEqual(data["notif_message_type"], "success")
+        self.assertEqual(data["downloads"][0]["url"], self.EXPORT["url"],
+                         "the link is the one the worker wrote, not one from the message")
+        self.assertEqual(data["downloads"][0]["extension"], "csv")
+        self.assertIn("12000", data["notif_message"], "the caller is told how many rows")
+
+    def test_the_message_follows_the_language_of_the_account(self):
+        helper.notify_export_ready({"user": self.account(language="en")}, dict(self.EXPORT))
+        self.assertEqual(self.published()["data"]["data"]["notif_title"], "Export ready")
+
+        helper.conn.reset_mock()
+        helper.notify_export_ready({"user": self.account(language="el")}, dict(self.EXPORT))
+        self.assertEqual(self.published()["data"]["data"]["notif_title"], "Η εξαγωγή είναι έτοιμη")
+
+    def test_an_account_without_the_login_field_is_reached_by_its_id(self):
+        account = {"id": "bob@example.com", "language": "fr"}
+        helper.notify_export_ready({"user": account}, dict(self.EXPORT))
+        self.assertEqual(self.published()["login"], "bob@example.com")
+
+    def test_a_failed_export_is_not_announced(self):
+        helper.notify_export_ready({"user": self.account()},
+                                   {"error": "no such index", "url": "https://x/"})
+        helper.notify_export_ready({"user": self.account()}, {"error": "", "total": 3})
+        self.assertFalse(helper.conn.send_message.called)
+
+    def test_an_export_without_an_account_is_not_announced(self):
+        helper.notify_export_ready({}, dict(self.EXPORT))
+        self.assertFalse(helper.conn.send_message.called)
+
+    def test_a_broker_that_cannot_publish_does_not_cost_the_caller_its_file(self):
+        helper.conn.send_message.side_effect = RuntimeError("broker gone")
+        helper.notify_export_ready({"user": self.account()}, dict(self.EXPORT))  # ne lève pas
+
+    def test_a_dispatch_both_mails_and_announces_the_export(self):
+        self.cluster()
+        task = dict(self.EXPORT)
+        with mock.patch.object(helper, "load_rules", return_value={}), \
+                mock.patch.object(helper, "may_export", return_value=True), \
+                mock.patch.object(helper, "remoteLoadData", return_value=task), \
+                mock.patch.object(helper, "sendMail") as mail:
+            helper.messageReceived("/queue/REST_LOAD_DATA",
+                                   __import__("json").dumps({"user": {"id": "alice@example.com"},
+                                                             "index": "nyx_data", "data": {},
+                                                             "doc_type": None, "download": True,
+                                                             "cui": (None, None, None),
+                                                             "outputformat": "csv"}),
+                                   {})
+
+        self.assertTrue(mail.called, "the mail is the delivery that must not regress")
+        self.assertEqual(self.published()["data"]["data"]["notif_code"], "export_ready")

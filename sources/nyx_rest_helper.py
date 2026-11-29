@@ -164,6 +164,7 @@ def messageReceived(destination,message,headers):
         mes["user"]=user
         res=remoteLoadData(mes)
         sendMail(res,mes)
+        notify_export_ready(mes,res)
 
     if "LOAD_PGDATA" in destination:
         mes=json.loads(message)
@@ -177,6 +178,7 @@ def messageReceived(destination,message,headers):
         mes["user"]=user
         res=remoteLoadPGData(mes)
         sendMail(res,mes)
+        notify_export_ready(mes,res)
 
     if "LOAD_KIBANA" in destination:
         mes=json.loads(message)
@@ -197,8 +199,77 @@ def messageReceived(destination,message,headers):
         res["took"]=res["timing"]["load"]+res["timing"]["export"]+res["timing"]["process"]
         #res=remoteLoadData(mes)
         sendMail(res,mes)
+        notify_export_ready(mes,res)
 
     logger.debug("<== "*10)
+
+################################################################################
+# Tell the browser the export is ready
+################################################################################
+
+def notify_export_ready(mes, res):
+    """Announce on the UI topic that the export is written, and where it lives.
+
+    The file was always written into the folder nginx serves (`OUTPUT_URL`) but the only delivery
+    was the mail: an open console learned nothing, and the caller had to wait for an attachment to
+    discover a file that already existed. The report runner already announces its finished jobs
+    this way, so an export uses the same channel and the same message shape.
+    """
+    try:
+        if not isinstance(res, dict) or res.get("error") or not res.get("url"):
+            return
+        user = mes.get("user") or {}
+        # The gateway keys its sockets by login; the account record carries it as `login` and,
+        # for the accounts created before that field existed, as `id`.
+        login = user.get("login") or user.get("id")
+        if not login:
+            logger.warning("Export ready but no login to notify")
+            return
+        client = globals().get("conn")
+        if client is None:
+            logger.warning("Export ready but the broker client is not connected")
+            return
+
+        language = str(user.get("language") or "fr")[:2]
+        titles = {
+            "fr": "Export prêt",
+            "en": "Export ready",
+            "nl": "Export klaar",
+            "el": "Η εξαγωγή είναι έτοιμη",
+        }
+        bodies = {
+            "fr": "Votre fichier est prêt (%s lignes). Cliquez pour le télécharger.",
+            "en": "Your file is ready (%s rows). Click to download it.",
+            "nl": "Uw bestand is klaar (%s rijen). Klik om het te downloaden.",
+            "el": "Το αρχείο σας είναι έτοιμο (%s γραμμές). Κάντε κλικ για λήψη.",
+        }
+        total = res.get("total")
+        body = bodies.get(language, bodies["fr"])
+        message = body % total if total is not None else body % "?"
+
+        filename = res.get("fileName") or os.path.basename(str(res.get("file") or ""))
+        extension = os.path.splitext(filename)[1].lstrip(".")
+
+        notification = {
+            "login": login,
+            "data": {
+                "type": "message",
+                "data": {
+                    "notif_type": "global",
+                    "notif_title": titles.get(language, titles["fr"]),
+                    "notif_message": message,
+                    "notif_message_type": "success",
+                    "notif_code": "export_ready",
+                    "downloads": [{"extension": extension, "url": res["url"],
+                                   "name": filename}],
+                },
+            },
+        }
+        client.send_message("/topic/TO_UI", json.dumps(notification))
+        logger.info("Export notification sent to %s", login)
+    except Exception:
+        # A missing notification must never cost the caller its file: the mail still goes out.
+        logger.error("Unable to send the export notification", exc_info=True)
 
 ################################################################################
 # Send Mail
