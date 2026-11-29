@@ -20,7 +20,7 @@ def get_mappings(es,index):
     # One shape only since Elasticsearch 6 is no longer supported: the properties sit directly
     # under `mappings`, not under a document type. An index created without a mapping has none of
     # that — it used to raise a KeyError out of a facet request, which the console showed as a 500.
-    maps=es.indices.get_mapping(index)
+    maps=es.indices.get_mapping(index=index)
     properties=maps[list(maps)[0]].get("mappings",{}).get("properties",{})
     for field in properties:
         if "type" in properties[field]:
@@ -371,7 +371,11 @@ def kibanaData(es,conn,matchrequest,user,outputformat,is_rest_api,OUTPUT_URL,OUT
     hits=0
 
     try:
-        matchres=es.msearch(matchrequest.replace('"size":0','"size":10000'))
+        # `elasticsearch-py` 8 refuses positional arguments, and `body=` is deprecated:
+        # the ndjson text becomes the list of searches the client expects.
+        searches = [json.loads(line) for line in
+                    matchrequest.replace('"size":0', '"size":10000').splitlines() if line.strip()]
+        matchres=es.msearch(searches=searches)
 
         elktime=int(datetime.now().timestamp()*1000)
         
