@@ -48,3 +48,16 @@ def unwrap_response(obj):
     if body is None:
         raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
     return body
+
+
+def as_dict(response):
+    """The plain dictionary behind a client response, or the value itself.
+
+    `ObjectApiResponse` behaves like a dict — indexing, `get`, iteration — but it inherits from
+    `ApiResponse`, not from `dict` **and not from `collections.abc.Mapping` either**: every
+    `isinstance(x, dict)` written to guard a response is therefore false, quietly, and the branch
+    it guards never runs. `load_definition` answered "unknown report" for a definition that was
+    read successfully, and `data.py` never returned the `_seq_no` of a write it had made.
+    """
+    body = getattr(response, "body", None)
+    return body if body is not None else response

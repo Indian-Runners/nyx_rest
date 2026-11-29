@@ -14,7 +14,7 @@ from pathlib import Path
 SOURCES = Path(__file__).resolve().parents[1] / "sources"
 sys.path.insert(0, str(SOURCES))
 
-from es_params import search_kwargs, unwrap_response  # noqa: E402
+from es_params import as_dict, search_kwargs, unwrap_response  # noqa: E402
 
 # Methods of the client that used to take `body` as their second argument.
 BODY_METHODS = {"search", "count", "index", "update", "bulk", "clear_scroll", "delete_by_query",
@@ -105,6 +105,28 @@ class NoBodyParameterTest(unittest.TestCase):
                          "elasticsearch-py 8 deprecates body= and ignore=, and 9 removes them: "
                          "pass the keys as named arguments (es_params.search_kwargs) and "
                          "es.options(ignore_status=…) instead")
+
+
+class AsDictTest(unittest.TestCase):
+    """`ObjectApiResponse` is not a dict *and not a Mapping*: `isinstance(x, dict)` is false."""
+
+    class Response:
+        body = {"_id": "bvgtt", "_source": {"title": "EnergyVolsem"}}
+
+    def test_the_body_is_unwrapped(self):
+        self.assertEqual(as_dict(self.Response()).get("_source")["title"], "EnergyVolsem")
+
+    def test_a_plain_dictionary_is_returned_unchanged(self):
+        body = {"_id": "x"}
+        self.assertIs(as_dict(body), body)
+
+    def test_the_real_response_class_is_not_a_dict(self):
+        # The guard this test exists for: if the transport ever starts returning real dicts, the
+        # `isinstance` checks in the routes would be harmless — and this assertion fails first,
+        # telling the next reader that the unwrapping is no longer needed.
+        from elastic_transport import ObjectApiResponse
+        self.assertFalse(issubclass(ObjectApiResponse, dict),
+                         "ObjectApiResponse became a dict: as_dict/isinstance guards can go")
 
 
 class UnwrapResponseTest(unittest.TestCase):

@@ -35,7 +35,7 @@ import uuid
 from flask import request
 from flask_restx import Resource, fields
 
-from es_params import search_kwargs
+from es_params import as_dict, search_kwargs
 import state
 from middleware import token_required
 
@@ -130,7 +130,7 @@ def new_report_id():
 def load_definition(report_id):
     """The stored definition, or `None` when the index has no such document."""
     try:
-        hit = state.es.get(index=REPORTDEF_INDEX, id=report_id)
+        hit = as_dict(state.es.get(index=REPORTDEF_INDEX, id=report_id))
     except Exception:
         return None
     return hit.get("_source") if isinstance(hit, dict) else None

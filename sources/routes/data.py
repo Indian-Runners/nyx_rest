@@ -14,7 +14,7 @@ import pandas as pd
 from flask import request, jsonify
 from flask_restx import Resource, fields
 
-from es_params import search_kwargs
+from es_params import as_dict, search_kwargs
 import state
 from config import settings
 from middleware import (
@@ -663,6 +663,7 @@ def register(app, api, name_space):
         # an inline cell edit, a dialog left open — would assert the version it read the first
         # time and get a 409 on its own second save.
         response = {'error': ""}
+        indexed = as_dict(indexed)
         if isinstance(indexed, dict) and indexed.get("_seq_no") is not None:
             response["seq_no"] = indexed["_seq_no"]
             response["primary_term"] = indexed.get("_primary_term", 1)
