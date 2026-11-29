@@ -341,6 +341,18 @@ v3.22.47 29/Nov/2026 A response is not a dict, so generating a report said "unkn
   second save. Both now unwrap the response through `es_params.as_dict()`.
   `tests/test_es_params.py::AsDictTest` covers the unwrapping and fails first if the transport
   ever starts returning real dictionaries. **692 tests**.
+
+v3.22.48 29/Nov/2026 Mass delete: the selection goes to the engine in one request
+  The console only deleted one record at a time. Two routes now take a selection:
+  `POST /mass_delete/<index>` builds a single `_bulk` of deletes, and
+  `POST /pg_mass_delete/<index>/<col>` runs one statement per key on one connection, in one
+  transaction. Each Elasticsearch line carries its own `_index`, so a wildcard screen
+  (`nyx_apicalls-*`) works: the documents live in dated indices, and a line without an index
+  would be applied to the pattern, which the cluster refuses.
+  The guards are those of the single delete: token, right on the index, administrator on the
+  indices that carry the privileges (`nyx_user` and friends), and `nyx_user` cache invalidation.
+  A missing document counts as deleted (it is gone, which is what was asked); anything else is
+  reported per line so the interface can name what stayed. **701 tests**.
 """
 
 import json
