@@ -370,6 +370,15 @@ v3.22.50 29/Nov/2026 a finished export announces itself to the browser
   a file that existed seconds after the request.
   The link is the one the worker produced, never a value from the message; a broker that cannot
   publish is logged and does not cost the caller its file. **709 tests**.
+
+v3.22.51 29/Nov/2026 the notification goes out before the mail, which is broken in production
+  The first deployment of v3.22.50 announced nothing. `sendMail` re-raises, and every export in
+  production dies on `SMTPAuthenticationError: (535, '5.7.1 Authentication failed')` for the
+  reporting mailbox: the file is written, the mail fails, the handler stops — and the notification
+  placed after it was never reached. The mail has been failing for every large export all along,
+  which is what the notification was meant to stop depending on.
+  `notify_export_ready` now runs first, so a refused SMTP login no longer costs the announcement.
+  A test makes `sendMail` raise and asserts the message is still published. **710 tests**.
 """
 
 import json

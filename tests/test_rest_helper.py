@@ -649,6 +649,29 @@ class ExportNotificationTests(HelperTestCase):
         helper.conn.send_message.side_effect = RuntimeError("broker gone")
         helper.notify_export_ready({"user": self.account()}, dict(self.EXPORT))  # ne lève pas
 
+    def test_the_announcement_survives_a_mail_that_cannot_be_sent(self):
+        # Production saw `SMTPAuthenticationError: 535` on every export: the file was written, the
+        # mail raised, and the handler died. The notification must go out before that.
+        self.cluster()
+        task = dict(self.EXPORT)
+        with mock.patch.object(helper, "load_rules", return_value={}), \
+                mock.patch.object(helper, "may_export", return_value=True), \
+                mock.patch.object(helper, "remoteLoadData", return_value=task), \
+                mock.patch.object(helper, "sendMail",
+                                  side_effect=RuntimeError("535 Authentication failed")) as mail:
+            with self.assertRaises(RuntimeError):
+                helper.messageReceived("/queue/REST_LOAD_DATA",
+                                       __import__("json").dumps({"user": {"id": "alice@example.com"},
+                                                                 "index": "nyx_data", "data": {},
+                                                                 "doc_type": None, "download": True,
+                                                                 "cui": (None, None, None),
+                                                                 "outputformat": "csv"}),
+                                       {})
+
+        self.assertTrue(mail.called)
+        self.assertEqual(self.published()["data"]["data"]["notif_code"], "export_ready",
+                         "the notification is the delivery that must not depend on the mailbox")
+
     def test_a_dispatch_both_mails_and_announces_the_export(self):
         self.cluster()
         task = dict(self.EXPORT)
