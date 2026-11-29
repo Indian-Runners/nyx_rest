@@ -353,6 +353,14 @@ v3.22.48 29/Nov/2026 Mass delete: the selection goes to the engine in one reques
   indices that carry the privileges (`nyx_user` and friends), and `nyx_user` cache invalidation.
   A missing document counts as deleted (it is gone, which is what was asked); anything else is
   reported per line so the interface can name what stayed. **701 tests**.
+
+v3.22.49 29/Nov/2026 v3.22.48 shipped the mass-delete routes without registering them
+  The module `routes/mass_delete.py`, its tests and its changelog entry were there, and the
+  application never imported it nor called its `register()`: both endpoints answered 404 in
+  production while everything looked finished. That is the failure mode of every route module —
+  a file that exists, a suite that passes, and nothing mounted.
+  `tests/test_es_params.py::RouteRegistrationTest` walks `routes/*.py` and fails the build when a
+  module is neither imported nor registered. **702 tests**.
 """
 
 import json
@@ -492,11 +500,13 @@ from routes.data import register as register_data
 from routes.configio import register as register_configio
 from routes.health import register as register_health
 from routes.reports import register as register_reports
+from routes.mass_delete import register as register_mass_delete
 
 register_misc(app, api, name_space)
 register_auth(api, name_space)
 register_files(app, api, name_space)
 register_data(app, api, name_space)
+register_mass_delete(app, api, name_space)
 register_configio(app, api, name_space)
 register_health(app, api, name_space)
 register_reports(api, name_space)

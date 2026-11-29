@@ -150,3 +150,26 @@ class UnwrapResponseTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RouteRegistrationTest(unittest.TestCase):
+    """A route module that is written but never registered is a feature that answers 404.
+
+    That is exactly what happened with `routes/mass_delete.py`: the module, its tests and its
+    endpoints existed, the changelog announced them, and the application never called its
+    `register()` — so the deployed route answered 404 and nothing in the suite noticed.
+    """
+
+    def test_every_route_module_is_imported_and_registered(self):
+        main = (SOURCES / "nyx_rest_api_plus.py").read_text()
+        modules = sorted(p.stem for p in (SOURCES / "routes").glob("*.py")
+                         if p.stem != "__init__")
+        missing = [name for name in modules
+                   if "from routes.%s import register as register_%s" % (name, name) not in main
+                   or "register_%s(app, api, name_space)" % name not in main
+                   and "register_%s(api, name_space)" % name not in main]
+        self.assertEqual(missing, [], "modules de route non enregistrés dans l'application")
+
+
+if __name__ == "__main__":
+    unittest.main()
