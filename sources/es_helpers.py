@@ -261,7 +261,7 @@ def handleAPICalls():
                         action["index"] = {"_index": indexdatepattern}
                         messagebody += json.dumps(action) + "\r\n"
                         messagebody += json.dumps(api_entry) + "\r\n"
-                    state.es.bulk(messagebody)
+                    state.es.bulk(body=messagebody)
             # Each worker publishes its counters: /metrics adds them up afterwards. The
             # loop already exists (one cycle every 5 s), so no extra thread.
             metrics_aggregate.publish(state.redisserver, os.getpid(),

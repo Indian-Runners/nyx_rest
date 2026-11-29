@@ -8,8 +8,8 @@ It exists because a missing document is not an outage: creating a user starts wi
 their future identifier, and answering "unable to get data" there pushed a normal operation
 into the API's error counter.
 
-Elasticsearch 6 support is gone: the client installed is opensearch-py 2.x, which no longer has a
-`doc_type` parameter, so the second call each of these had for ES 6 could only ever raise.
+Elasticsearch 6 support is gone: the client installed is elasticsearch-py 8.x, which no longer
+has a `doc_type` parameter, so the second call each of these had for ES 6 could only ever raise.
 """
 
 import logging

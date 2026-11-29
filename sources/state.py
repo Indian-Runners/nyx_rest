@@ -25,7 +25,7 @@ OUTPUT_URL = ""
 
 # Elasticsearch major version, read at startup and refreshed by the API-call thread. It is
 # reported (`/health`, `/metrics`, `/config`) but no longer branched on: 6 is unsupported since
-# the client installed is opensearch-py 2.x, which has no `doc_type` parameter.
+# the client installed is elasticsearch-py 8.x, which has no `doc_type` parameter.
 elkversion = 7
 
 # Service connections (set during startup)

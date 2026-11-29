@@ -272,7 +272,7 @@ from flask_cors import CORS
 from flask_restx import Api
 from logstash_async.handler import AsynchronousLogstashHandler
 from amqstompclient import amqstompclient
-from opensearchpy import OpenSearch as ES
+from elasticsearch import Elasticsearch as ES
 
 from config import settings
 from common import getELKVersion
@@ -424,8 +424,7 @@ logger.info(settings.ELK_SSL)
 if settings.ELK_SSL:
     state.es = ES(
         hosts=[f"https://{settings.ELK_URL}"],
-        http_auth=(settings.ELK_LOGIN, settings.ELK_PASSWORD),
-        use_ssl=True,
+        basic_auth=(settings.ELK_LOGIN, settings.ELK_PASSWORD),
         verify_certs=False,
         ssl_show_warn=False,
     )
