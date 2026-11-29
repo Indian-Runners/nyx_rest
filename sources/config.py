@@ -65,12 +65,30 @@ class Settings(BaseSettings):
     # Declared again: the compose files still provide `ELK_PORT`, and `nyx_rest_helper.py` reads it
     # (`http://<host>:<port>`). Without the field, pydantic ignored the variable and the worker died
     # at import with `AttributeError: 'Settings' object has no attribute 'ELK_PORT'` — the reason
-    # that image had not been rebuilt in ten months. The API does not use it (the transport defaults
-    # to 9200 on an http URL); the field is here so the two agree.
+    # that image had not been rebuilt in ten months. Both processes read it now, through
+    # `elk_host()`: `opensearch-py` defaulted the port on an `http://` URL, `elasticsearch-py` 8
+    # does not, so the port can no longer be left to the client.
     ELK_PORT: str = "9200"
     ELK_SSL: bool = False
     ELK_LOGIN: str = ""
     ELK_PASSWORD: str = ""
+
+    def elk_host(self) -> str:
+        """The host the Elasticsearch client is given, scheme and port filled in.
+
+        The two clients are unforgiving in different ways: `opensearch-py` defaulted the port to
+        9200 on an `http://` URL, `elasticsearch-py` 8 raises `ValueError: URL must include a
+        'scheme', 'host', and 'port' component` instead. Operators write `ELK_URL` as a bare host
+        (`elasticsearch` on the production compose), so neither part can be left to the client —
+        which is how the first rollout of the 8.x client took the API down at boot. A value that
+        already carries its scheme is used as it is.
+        """
+        url = (self.ELK_URL or "").strip()
+        if "://" in url:
+            return url
+        if not url.rsplit(":", 1)[-1].isdigit():
+            url = f"{url}:{self.ELK_PORT}"
+        return ("https://" if self.ELK_SSL else "http://") + url
 
     # AMQC (ActiveMQ / STOMP)
     AMQC_URL: str = ""

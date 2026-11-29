@@ -32,8 +32,44 @@ class SettingsFieldsTest(unittest.TestCase):
         self.assertIn("ELK_URL", Settings.model_fields)
 
     def test_elk_port_has_a_default(self):
-        # The transport defaults to 9200 for an http URL; the worker builds its own URL.
+        # `elasticsearch-py` 8 refuses a URL without a port, so the default has to exist.
         self.assertEqual(Settings.model_fields["ELK_PORT"].default, "9200")
+
+
+@unittest.skipUnless(CONFIG_IMPORTABLE, "runtime dependencies missing (" + IMPORT_ERROR + ")")
+class ElkHostTest(unittest.TestCase):
+    """`elk_host()` is the one place that turns `ELK_URL` into a host the client accepts.
+
+    The first rollout of the 8.x client died here and nowhere else: production carries
+    `ELK_URL=elasticsearch`, the bare service name of the compose network, and the previous
+    client filled in `:9200` where `elasticsearch-py` raises `ValueError: URL must include a
+    'scheme', 'host', and 'port' component`. The API then failed to boot and gunicorn reported
+    only `Worker failed to boot.`, the worker's own traceback being in the log file.
+    """
+
+    def test_a_bare_host_gets_the_default_port(self):
+        # The production value, verbatim.
+        self.assertEqual(Settings(ELK_URL="elasticsearch").elk_host(), "http://elasticsearch:9200")
+
+    def test_a_bare_host_gets_the_configured_port(self):
+        self.assertEqual(Settings(ELK_URL="es.example", ELK_PORT="9300").elk_host(),
+                         "http://es.example:9300")
+
+    def test_tls_changes_the_scheme_only(self):
+        self.assertEqual(Settings(ELK_URL="elasticsearch", ELK_SSL=True).elk_host(),
+                         "https://elasticsearch:9200")
+
+    def test_a_host_that_already_carries_a_port_keeps_it(self):
+        self.assertEqual(Settings(ELK_URL="es.example:9300").elk_host(), "http://es.example:9300")
+
+    def test_a_url_that_already_carries_its_scheme_is_used_as_it_is(self):
+        # The second case elasticsearch-py rejects is a missing port, so a URL that brings its own
+        # scheme is trusted whole — it is the operator's call at that point.
+        self.assertEqual(Settings(ELK_URL="https://es.example:9200").elk_host(),
+                         "https://es.example:9200")
+
+    def test_surrounding_spaces_are_not_part_of_the_host(self):
+        self.assertEqual(Settings(ELK_URL="  elasticsearch\n").elk_host(), "http://elasticsearch:9200")
 
 
 if __name__ == "__main__":
