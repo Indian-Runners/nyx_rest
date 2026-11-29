@@ -37,7 +37,7 @@ def is_admin(user):
 def load_rules(es_client, size=1000):
     """The `nyx_indice` documents, or `None` when they cannot be read."""
     try:
-        hits = es_client.search(index="nyx_indice", body={"size": size})["hits"]["hits"]
+        hits = es_client.search(index="nyx_indice", size=size)["hits"]["hits"]
     except Exception as error:  # network, mapping, missing index: all mean "unknown"
         logger.error("Cannot read the index rules, exports refused: %s", error)
         return None

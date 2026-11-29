@@ -41,12 +41,13 @@ class FakeES:
         self.bulk_body = None
         self.indices = FakeIndices()
 
-    def search(self, index=None, body=None):
+    def search(self, index=None, body=None, **kwargs):
         if index not in self.documents:
             raise Exception("index_not_found_exception")
         return {"hits": {"hits": self.documents[index]}}
 
-    def bulk(self, body):
+    def bulk(self, body=None, operations=None):
+        body = operations if operations is not None else body
         self.bulk_body = body
         items = []
         for line in body.strip().split("\n"):

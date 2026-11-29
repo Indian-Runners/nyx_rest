@@ -7,6 +7,7 @@ account may not read, and exporting the account index at all — it has no row f
 sane answer for a non-administrator is no.
 """
 
+from fake_body import as_body
 import sys
 import unittest
 from pathlib import Path
@@ -87,8 +88,8 @@ class FakeClient:
         self.error = error
         self.calls = []
 
-    def search(self, index=None, body=None):
-        self.calls.append((index, body))
+    def search(self, index=None, body=None, **kwargs):
+        self.calls.append((index, as_body({"body": body, **kwargs})))
         if self.error:
             raise self.error
         return {"hits": {"hits": [{"_source": source} for source in self.hits or []]}}

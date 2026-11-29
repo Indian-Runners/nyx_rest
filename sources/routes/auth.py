@@ -18,6 +18,7 @@ from flask import request, jsonify, make_response
 from flask_restx import Resource, fields
 from datetime import datetime, timezone
 
+from es_params import search_kwargs
 import state
 from config import settings
 from password_policy import check_new_password
@@ -145,11 +146,7 @@ def provision_inactive_account(es, profile, source="github"):
         "created": datetime.now(timezone.utc).isoformat(),
     }
     document_id = email or login
-    try:
-        es.index(index="nyx_user", id=document_id, document=document, refresh="wait_for")
-    except TypeError:
-        # elasticsearch-py 7 names the same argument `body`.
-        es.index(index="nyx_user", id=document_id, body=document, refresh="wait_for")
+    es.index(index="nyx_user", id=document_id, document=document, refresh="wait_for")
     account_state.forget(document_id)
     return {"_id": document_id, "_index": "nyx_user", "_source": document}
 
@@ -515,7 +512,7 @@ def register(api, name_space):
                             }
                         },
                     }
-                    users = state.es.search(index="nyx_user", body=body)
+                    users = state.es.search(index="nyx_user", **search_kwargs(body))
                     if "hits" in users and "hits" in users["hits"] and \
                             len(users["hits"]["hits"]) > 0:
                         usr = users["hits"]["hits"][0]
@@ -623,7 +620,7 @@ def register(api, name_space):
                             }
                         },
                     }
-                    users = state.es.search(index="nyx_user", body=body)
+                    users = state.es.search(index="nyx_user", **search_kwargs(body))
                     if "hits" in users and "hits" in users["hits"] and \
                             len(users["hits"]["hits"]) > 0:
                         usr = users["hits"]["hits"][0]
@@ -757,7 +754,7 @@ def register(api, name_space):
             # A password set by an administrator is provisional: its holder must choose
             # one at their first login.
             usrdb["_source"]["mustResetPassword"] = True
-            state.es.index(index="nyx_user", body=usrdb["_source"], id=req["login"])
+            state.es.index(index="nyx_user", document=usrdb["_source"], id=req["login"])
             usrdb["_source"]["id"] = usrdb["_id"]
 
             if "queue" in req:
@@ -817,7 +814,7 @@ def register(api, name_space):
 
             try:
                 docid = user_document_id(user)
-                state.es.update(index="nyx_user", id=docid, body={"doc": updates})
+                state.es.update(index="nyx_user", id=docid, doc=updates)
             except Exception as e:
                 logger.error("Unable to save preferences for %s: %s", user.get("id"), e)
                 return {"error": "storage_failed"}, 500
@@ -846,7 +843,7 @@ def register(api, name_space):
             if stored and pbkdf2_sha256.verify(req["old_password"], stored):
                 usrdb["_source"]["password"] = pbkdf2_sha256.hash(req["new_password"])
                 usrdb["_source"]["mustResetPassword"] = False
-                res = state.es.index(index="nyx_user", body=usrdb["_source"], id=docid)
+                res = state.es.index(index="nyx_user", document=usrdb["_source"], id=docid)
                 logger.info(res)
                 # The current token stops being throttled: both copies are updated (worker
                 # memory and Redis), otherwise the user stays blocked until they log in

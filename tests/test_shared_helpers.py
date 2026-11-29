@@ -11,6 +11,7 @@ name is replaced; `ldap3` is installed, so its `Server`/`Connection` are replace
 namespace; the cluster is a class that answers page by page.
 """
 
+from fake_body import as_body
 import os
 import sys
 import tempfile
@@ -420,9 +421,7 @@ class FakeScrollES:
         self.indices = self
 
     def search(self, index=None, body=None, scroll=None, **kwargs):
-        import json as _json
-
-        self.searches.append((index, _json.loads(body), scroll))
+        self.searches.append((index, as_body({"body": body, **kwargs}), scroll))
         return self.pages[0]
 
     def scroll(self, scroll_id=None, scroll=None, **kwargs):
@@ -430,8 +429,9 @@ class FakeScrollES:
         self.pages.pop(0)
         return self.pages[0]
 
-    def clear_scroll(self, body=None, **kwargs):
-        self.cleared.append(body)
+    def clear_scroll(self, body=None, scroll_id=None, **kwargs):
+        # The client takes `scroll_id=`; the assertions read the request spelling.
+        self.cleared.append({"scroll_id": scroll_id} if scroll_id is not None else body)
         return {"succeeded": True}
 
     def get_mapping(self, index=None, **kwargs):

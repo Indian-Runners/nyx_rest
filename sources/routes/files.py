@@ -55,7 +55,7 @@ def _discover_app_roots(es):
     """Return file-system apps; privilege checks are done per request."""
     roots = []
     try:
-        res = es.search(index="nyx_app", body={"size": 1000})
+        res = es.search(index="nyx_app", size=1000)
         for hit in res["hits"]["hits"]:
             source = hit.get("_source", {})
             if source.get("type") == "file-system":

@@ -35,6 +35,7 @@ import uuid
 from flask import request
 from flask_restx import Resource, fields
 
+from es_params import search_kwargs
 import state
 from middleware import token_required
 
@@ -139,7 +140,7 @@ def load_task(task_id, index=None):
     """The stored task document and its index, or `(None, None)`."""
     body = {"query": {"ids": {"values": [str(task_id)]}}, "size": 1}
     try:
-        result = state.es.search(index=index or TASK_INDEX_PATTERN, body=body)
+        result = state.es.search(index=index or TASK_INDEX_PATTERN, **search_kwargs(body))
     except Exception:
         return None, None
     hits = ((result or {}).get("hits") or {}).get("hits") or []

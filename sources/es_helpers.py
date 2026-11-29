@@ -21,7 +21,7 @@ def refresh_indices():
     if state.last_indices_refresh + timedelta(seconds=state.indices_refresh_seconds) > datetime.now():
         return
     logger.info("Refresh Indices")
-    state.indices = state.es.search(index="nyx_indice", body={})["hits"]["hits"]
+    state.indices = state.es.search(index="nyx_indice")["hits"]["hits"]
     state.last_indices_refresh = datetime.now()
 
 
@@ -30,9 +30,7 @@ def refresh_translations():
             timedelta(seconds=state.last_translation_refresh_seconds) > datetime.now():
         return
     logger.info("Refreshing Translations")
-    translationsrec = state.es.search(
-        index="nyx_translation", body={"size": 1000}
-    )["hits"]["hits"]
+    translationsrec = state.es.search(index="nyx_translation", size=1000)["hits"]["hits"]
     for tran in translationsrec:
         source = tran["_source"]
         for key in source:
@@ -261,7 +259,7 @@ def handleAPICalls():
                         action["index"] = {"_index": indexdatepattern}
                         messagebody += json.dumps(action) + "\r\n"
                         messagebody += json.dumps(api_entry) + "\r\n"
-                    state.es.bulk(body=messagebody)
+                    state.es.bulk(operations=messagebody)
             # Each worker publishes its counters: /metrics adds them up afterwards. The
             # loop already exists (one cycle every 5 s), so no extra thread.
             metrics_aggregate.publish(state.redisserver, os.getpid(),
