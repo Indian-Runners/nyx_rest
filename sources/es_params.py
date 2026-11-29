@@ -33,3 +33,18 @@ def search_kwargs(body):
     if isinstance(body, (bytes, str)):
         body = json.loads(body)
     return {_RENAMES.get(key, key): value for key, value in (body or {}).items()}
+
+
+def unwrap_response(obj):
+    """`elasticsearch-py` 8 answers with `ObjectApiResponse`: a Mapping, not a dict.
+
+    It behaves like the dict the OpenSearch client returned — indexing, `get`, iteration — so
+    the routes that read it keep working. What does not work is serialisation: `json.dumps`
+    refuses it, and Flask therefore answered a bare 500 the moment a route handed a response
+    back to the caller (the module details, for instance). Returning `.body` gives the plain
+    dictionary the client parsed, which is what the caller expects to receive.
+    """
+    body = getattr(obj, "body", None)
+    if body is None:
+        raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
+    return body
