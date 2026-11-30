@@ -286,8 +286,9 @@ Three files hold the logic the routes call through:
   (`pg_common.py` 45 → 79 %);
 - `tests/test_rest_helper.py` — the export worker that consumes the two delegation queues:
   `account_behind` (the account read from the cluster, not from the message), the export rights
-  re-applied per index, the mail with its zipped attachment, the PostgreSQL pool and its ping
-  thread, and the container's startup (`nyx_rest_helper.py` 0 → 100 %).
+  re-applied per index, the `export_ready` announcement published before the mail, the mail with
+  its zipped attachment, the PostgreSQL pool and its ping thread, and the container's startup
+  (`nyx_rest_helper.py` 0 → 100 %).
 
 What is left, by size: the `__main__` of `nyx_rest_api_plus.py`, `routes/data.py` at 63 %,
 `routes/misc.py` at 66 % and `es_helpers.py` at 63 %.
