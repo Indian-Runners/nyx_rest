@@ -20,6 +20,7 @@ from config import settings
 from middleware import token_required, check_post_parameters, checkAPIKey
 from lib.amq_destinations import is_allowed_destination
 from lib import entra_oauth
+from lib import google_oauth
 
 logger = logging.getLogger()
 
@@ -156,6 +157,10 @@ def register(app, api, name_space):
                                                     settings.ENTRA_CLIENT_ID,
                                                     settings.ENTRA_CLIENT_SECRET,
                                                     settings.ENTRA_REDIRECT_URI),
+                    # Any Google account; nothing to validate beyond the three settings.
+                    'google': google_oauth.configured(settings.GOOGLE_CLIENT_ID,
+                                                      settings.GOOGLE_CLIENT_SECRET,
+                                                      settings.GOOGLE_REDIRECT_URI),
                 },
                 # Legal notice: the notice displays them if they are filled in,
                 # otherwise it keeps its "à compléter" text.
