@@ -10,6 +10,7 @@ own tests (`test_nyx_user_access.py`, `test_can_use_indice.py`).
 import json
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -330,3 +331,44 @@ class GenericConflictTests(RouteTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(data_routes is not None, "routes.data non importable")
+class DatasourceSqlErrorTests(RouteTestCase):
+    """Une erreur de `_sql` doit remonter, pas se déguiser en « aucune donnée ».
+
+    Les index d'un même motif peuvent diverger de type (le 30/11 : `@timestamp` en `long` dans
+    l'index du jour, en `date` dans les précédents). Toute requête sur `nyx_apicalls*` échouait
+    alors sur l'ambiguïté, et la route répondait `{"error": "", "records": []}` : les panneaux
+    Vega se sont vidés sans une seule ligne d'erreur.
+    """
+
+    route_modules = (data_routes,)
+    documents = {"nyx_datasource": {"my_ds": {"query": "SELECT 1 FROM \"nyx_apicall*\" AT '@START@'",
+                                              "description": "test"}},
+                 "nyx_user": USERS}
+
+    def setUp(self):
+        super().setUp()
+        self.alice = self.login_as("alice@example.com", ["YUL"])
+
+    def sql_error(self, reason="Cannot use field [@timestamp] due to ambiguities"):
+        response = mock.Mock()
+        response.text = json.dumps({"error": {"type": "verification_exception", "reason": reason},
+                                    "status": 400})
+        return mock.patch.object(data_routes.requests, "post", return_value=response)
+
+    def test_the_engine_error_is_returned_instead_of_an_empty_result(self):
+        with self.sql_error():
+            code, payload, _ = self.call("get", "/api/v1/datasource/my_ds?token=" + self.alice +
+                                         "&start=2026-11-01")
+        self.assertEqual(code, 200)
+        self.assertIn("ambiguities", payload["error"],
+                      "l'erreur du moteur doit être visible, pas remplacée par une liste vide")
+        self.assertEqual(payload["records"], [])
+
+    def test_the_failure_is_logged_once_with_the_datasource_name(self):
+        with self.sql_error(), self.assertLogs(data_routes.logger, level="ERROR") as captured:
+            self.call("get", "/api/v1/datasource/my_ds?token=" + self.alice)
+        self.assertTrue(any("my_ds" in line for line in captured.output),
+                        "sans le nom du datasource, le journal ne dit pas quel panneau est cassé")

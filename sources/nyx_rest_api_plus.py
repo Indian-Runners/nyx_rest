@@ -379,6 +379,16 @@ v3.22.51 29/Nov/2026 the notification goes out before the mail, which is broken 
   which is what the notification was meant to stop depending on.
   `notify_export_ready` now runs first, so a refused SMTP login no longer costs the announcement.
   A test makes `sendMail` raise and asserts the message is still published. **710 tests**.
+
+v3.22.52 30/Nov/2026 a failing SQL datasource says so instead of answering "no data"
+  A SQL datasource runs through `/_sql`. When the engine refuses the query — the case that broke
+  the Vega panels: `@timestamp` mapped `long` in one index of the `nyx_apicalls*` family and `date`
+  in the others, so the whole pattern was unreadable — the response carries neither `columns` nor
+  `hits`. The route fell through both branches, built an empty frame and answered
+  `{"error": "", "records": []}`: a panel that had worked the day before simply showed nothing,
+  and no log line said why.
+  The engine's reason is now logged at ERROR with the datasource name and returned in `error`.
+  Two tests pin it: the reason reaches the caller, and the log names the datasource. **712 tests**.
 """
 
 import json
