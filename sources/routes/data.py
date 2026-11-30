@@ -295,6 +295,16 @@ def register(app, api, name_space):
                 r = requests.post(sqlpost, json={"query": query})
                 records = json.loads(r.text)
 
+                # Un `_sql` qui échoue (type ambigu entre index d'un même motif, champ inconnu,
+                # syntaxe) ne renvoie ni `columns` ni `hits` : la suite tombait alors dans le cas
+                # « aucun enregistrement » et répondait `{"error": "", "records": []}`. C'est ce
+                # silence qui a laissé les panneaux Vega vides une journée entière, sans une seule
+                # ligne d'erreur. L'erreur du moteur est désormais journalisée et rendue.
+                if isinstance(records, dict) and records.get("error"):
+                    reason = str((records["error"] or {}).get("reason") or records["error"])[:400]
+                    logger.error("SQL datasource %s failed: %s", dsid, reason)
+                    return [] if flat else {"error": reason, "records": [], "timespan": 0}
+
                 if "columns" in records:
                     results = []
                     cols = []
