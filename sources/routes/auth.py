@@ -10,9 +10,7 @@ import random
 import logging
 import secrets
 
-import httplib2
 import requests
-from oauth2client import client
 from passlib.hash import pbkdf2_sha256
 from flask import request, jsonify, make_response
 from flask_restx import Resource, fields
@@ -33,6 +31,7 @@ from auth.role_mapper import extract_roles_from_ad
 import login_guard as guard
 from lib import github_oauth
 from lib import entra_oauth
+from lib import google_oauth
 from lib import account_state
 from lib.account_state import is_inactive
 from es_read import find_user_by_login, fetch_document
@@ -64,7 +63,7 @@ def record_auth_failure(login, ip, reason, user_agent=""):
 
 
 OAUTH_STATE_TTL = 600        # ten minutes between the redirect and the callback
-PROVIDERS = ("github", "entra")   # the identity providers a sign-in may name
+PROVIDERS = ("github", "entra", "google")   # the identity providers a sign-in may name
 
 
 def github_configured():
@@ -83,9 +82,19 @@ def entra_configured():
                                   settings.ENTRA_CLIENT_SECRET, settings.ENTRA_REDIRECT_URI)
 
 
+def google_configured():
+    """True when the three settings the Google sign-in needs are present."""
+    return google_oauth.configured(settings.GOOGLE_CLIENT_ID, settings.GOOGLE_CLIENT_SECRET,
+                                   settings.GOOGLE_REDIRECT_URI)
+
+
 def provider_configured(provider):
     """True when this instance can run the sign-in of `provider`."""
-    return entra_configured() if provider == "entra" else github_configured()
+    if provider == "entra":
+        return entra_configured()
+    if provider == "google":
+        return google_configured()
+    return github_configured()
 
 
 def find_account(es, candidates):
@@ -113,7 +122,8 @@ def unknown_account_policy(provider):
     Anything else is read as `refuse`: a misspelt value must not open a door, and `refuse` is what
     the platform did before the setting existed.
     """
-    name = "ENTRA_UNKNOWN_ACCOUNTS" if provider == "entra" else "GITHUB_UNKNOWN_ACCOUNTS"
+    name = {"entra": "ENTRA_UNKNOWN_ACCOUNTS",
+            "google": "GOOGLE_UNKNOWN_ACCOUNTS"}.get(provider, "GITHUB_UNKNOWN_ACCOUNTS")
     return str(getattr(settings, name, "refuse") or "").strip().lower()
 
 
@@ -266,6 +276,8 @@ def oauth_candidates(provider, profile):
     """The `nyx_user` identifiers for the identity `provider` returned."""
     if provider == "entra":
         return entra_oauth.candidates(profile)
+    if provider == "google":
+        return google_oauth.candidates(profile)
     return github_oauth.candidates(profile.get("login") or "", profile.get("email") or "")
 
 
@@ -277,6 +289,11 @@ def fetch_oauth_profile(provider, code, nonce=None):
     token it mints stays inside the provider module: the session token is ours (`finalize_login`).
     """
     with requests.Session() as session:
+        if provider == "google":
+            return google_oauth.exchange_code(
+                session, settings.GOOGLE_CLIENT_ID, settings.GOOGLE_CLIENT_SECRET,
+                code, settings.GOOGLE_REDIRECT_URI, nonce=nonce,
+            )
         if provider == "entra":
             return entra_oauth.exchange_code(
                 session, settings.ENTRA_TENANT_ID, settings.ENTRA_CLIENT_ID,
@@ -347,7 +364,8 @@ def complete_oauth_sign_in(provider=None):
 
     try:
         profile = fetch_oauth_profile(provider, code, record.get("nonce") or None)
-    except (github_oauth.GithubError, entra_oauth.EntraError, ValueError):
+    except (github_oauth.GithubError, entra_oauth.EntraError, google_oauth.GoogleError,
+            ValueError):
         record_auth_failure(provider, ip, provider.upper() + "_EXCHANGE", agent)
         state.auth_failures_total += 1
         guard.delay()
@@ -387,11 +405,6 @@ def complete_oauth_sign_in(provider=None):
 
 def register(api, name_space):
 
-    loginGoogleAPI = api.model('login_google_model', {
-        'auth_code': fields.String(description="The google auth code.", required=True),
-        'app': fields.String(description="The app tag.", required=False),
-    })
-
     @name_space.route('/cred/oauth/state', methods=['GET'])
     @api.doc(description="Start a sign-in through an identity provider: the URL to open, and the "
                          "state cookie that goes with it. `?provider=entra` asks for Microsoft "
@@ -418,7 +431,9 @@ def register(api, name_space):
 
             oauth_state = secrets.token_urlsafe(24)
             record = {"provider": provider}
-            if provider == "entra":
+            if provider in ("entra", "google"):
+                # Both answer an OIDC identity token, which replays if nothing binds it to this
+                # browser; GitHub has no such token.
                 record["nonce"] = secrets.token_urlsafe(24)
             try:
                 state.redisserver.set("nyx_oauth_state_" + oauth_state, json.dumps(record),
@@ -428,7 +443,11 @@ def register(api, name_space):
                 return {'error': 'unable to start the sign-in'}
 
             try:
-                if provider == "entra":
+                if provider == "google":
+                    url = google_oauth.authorize_url(settings.GOOGLE_CLIENT_ID,
+                                                     settings.GOOGLE_REDIRECT_URI,
+                                                     oauth_state, record["nonce"])
+                elif provider == "entra":
                     url = entra_oauth.authorize_url(settings.ENTRA_TENANT_ID,
                                                     settings.ENTRA_CLIENT_ID,
                                                     settings.ENTRA_REDIRECT_URI,
@@ -476,101 +495,13 @@ def register(api, name_space):
             return complete_oauth_sign_in("entra")
 
     @name_space.route('/cred/login_google', methods=['POST'])
+    @api.doc(description="Sign in with Google. Any Google account may sign in, as long as a NYX "
+                         "account exists for its verified address, unless GOOGLE_UNKNOWN_ACCOUNTS "
+                         "files a disabled one.")
+    @api.expect(oauthLoginAPI)
     class loginGoogleRest(Resource):
-        @api.doc(description="Google login function.")
-        @api.expect(loginGoogleAPI)
         def post(self):
-            logger.info(">> LOGIN IN GOOGLE")
-            try:
-                data = json.loads(request.data.decode("utf-8"))
-                auth_code = data['auth_code']
-
-                credentials = client.credentials_from_clientsecrets_and_code(
-                    settings.CLIENT_SECRET_FILE,
-                    ['profile', 'email'],
-                    auth_code,
-                )
-
-                http_auth = credentials.authorize(httplib2.Http())
-                cleanlogin = credentials.id_token['email']
-
-                try:
-                    usr = state.es.get(index="nyx_user", id=cleanlogin)
-                except:
-                    logger.info("Not found")
-                    usr = None
-                    logger.info("Searching by login")
-                    body = {
-                        "size": "100",
-                        "query": {
-                            "bool": {
-                                "must": [{
-                                    "term": {
-                                        "login.keyword": {"value": cleanlogin, "boost": 1}
-                                    }
-                                }]
-                            }
-                        },
-                    }
-                    users = state.es.search(index="nyx_user", **search_kwargs(body))
-                    if "hits" in users and "hits" in users["hits"] and \
-                            len(users["hits"]["hits"]) > 0:
-                        usr = users["hits"]["hits"][0]
-
-                logger.info("USR_" * 20)
-                logger.info((usr or {}).get("_source", {}).get("login", "unknown"))
-
-                if usr is None:
-                    return jsonify({'error': "Bad Credentials"})
-
-                token = credentials.access_token
-
-                with state.tokenlock:
-                    state.tokens[str(token)] = usr["_source"]
-
-                usr["_source"]["password"] = ""
-                usr["_source"]["id"] = cleanlogin
-                usr["_source"]["docid"] = usr.get("_id") or cleanlogin
-
-                state.redisserver.set("nyx_tok_" + str(token), json.dumps(usr["_source"]), 3600 * 1)
-
-                apptag = data.get("app", "console")
-                finalcategory = computeMenus(usr, str(token), apptag)
-
-                all_priv, all_filters = [], []
-                if "admin" in usr["_source"]["privileges"] or "user" in usr["_source"]["privileges"]:
-                    all_priv = loadData(
-                        state.es, state.conn, 'nyx_privilege', {}, 'doc', False,
-                        (None, None, None), True, usr['_source'], None, None, None
-                    )['records']
-                    all_filters = loadData(
-                        state.es, state.conn, 'nyx_filter', {}, 'doc', False,
-                        (None, None, None), True, usr['_source'], None, None, None
-                    )['records']
-
-                resp = make_response(jsonify({
-                    'version': state.VERSION,
-                    'error': "",
-                    'cred': {'token': token, 'user': usr["_source"]},
-                    "menus": finalcategory,
-                    "all_priv": all_priv,
-                    "all_filters": all_filters,
-                }))
-                resp.set_cookie('nyx_kibananyx', str(token),
-                                secure=state.COOKIESECURE, httponly=True)
-                resp.set_cookie('nyx_grafananyx', str(token),
-                                secure=state.COOKIESECURE, httponly=True)
-
-                for app in ["nodered", "anaconda", "cerebro", "grafana",
-                            "kibana", "logs", "amqc", "redis"]:
-                    setACookie(app, usr["_source"]["privileges"], resp, token)
-                pushHistoryToELK(request, 0, usr["_source"], str(token), "")
-                return resp
-
-            except Exception as e:
-                logger.error("Unable to verify auth code.")
-                logger.error(e)
-                return jsonify({'error': "Bad Request"})
+            return complete_oauth_sign_in("google")
 
     loginAPI = api.model('login_model', {
         'login': fields.String(description="The user login", required=True),

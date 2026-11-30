@@ -389,6 +389,20 @@ v3.22.52 30/Nov/2026 a failing SQL datasource says so instead of answering "no d
   and no log line said why.
   The engine's reason is now logged at ERROR with the datasource name and returned in `error`.
   Two tests pin it: the reason reaches the caller, and the log names the datasource. **712 tests**.
+
+v3.23.0 30/Nov/2026 Google sign-in, as a third provider behind the same door
+  GitHub and Entra already went through `complete_oauth_sign_in`: a state issued to this browser,
+  a nonce when the provider answers an OIDC identity token, an identity, then `nyx_user` alone
+  deciding what may be opened. Google becomes the third caller of that function instead of a route
+  of its own.
+  What was there was not that: `POST /cred/login_google` used `oauth2client` (abandoned in 2018) and
+  a `client_secret.json` on disk, checked no `state`, and had no button in the console. It is gone,
+  with the dependency.
+  `lib/google_oauth.py` reads Google's answers and refuses what cannot be trusted: audience, issuer
+  (`accounts.google.com`, both forms), validity window, the browser's nonce, and `email_verified` —
+  an address Google did not verify is one the person typed, and matching it would hand them an
+  account by naming its address. Any Google account is accepted; `GOOGLE_UNKNOWN_ACCOUNTS` decides
+  what an identity with no account gets. **736 tests**.
 """
 
 import json

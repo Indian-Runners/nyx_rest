@@ -146,6 +146,15 @@ class Settings(BaseSettings):
     ENTRA_CLIENT_ID: str = ""
     ENTRA_CLIENT_SECRET: str = ""
     ENTRA_REDIRECT_URI: str = ""
+    # Google sign-in (OIDC, any Google account). The client must be registered as a **Web
+    # application** in the Google Cloud console: the exchange is server-side and sends the secret,
+    # and the redirect URI is the console's return page — the same one as the other providers.
+    GOOGLE_CLIENT_ID: str = ""
+    GOOGLE_CLIENT_SECRET: str = ""
+    GOOGLE_REDIRECT_URI: str = ""
+    # `refuse` (default) or `inactive`, as for the other providers.
+    GOOGLE_UNKNOWN_ACCOUNTS: str = "refuse"
+
     # Same meaning as `GITHUB_UNKNOWN_ACCOUNTS`, for identities that arrive from Entra.
     ENTRA_UNKNOWN_ACCOUNTS: str = "refuse"
 
