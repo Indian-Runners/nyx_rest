@@ -239,6 +239,50 @@ unchanged.
 Microsoft validates the password, the MFA and the conditional access: NYX never sees a Microsoft
 credential, and the `doublePhase` SMS of the password route does not apply to this sign-in.
 
+## Google sign-in
+
+The third provider, and the shortest story: Google has no directory, so there is nothing to check
+against a configured tenant. **Any Google account is accepted**, as long as a `nyx_user` account
+already exists for the address Google vouches for — unless `GOOGLE_UNKNOWN_ACCOUNTS` files one.
+
+```shell
+GOOGLE_CLIENT_ID=...        # the OAuth client's id
+GOOGLE_CLIENT_SECRET=...    # its secret — never reaches the browser
+GOOGLE_REDIRECT_URI=https://HOST/oauth   # the URL registered on the client, the console's page
+```
+
+What the registration must say, in *Google Cloud console → APIs & Services → Credentials*:
+
+| Setting | Value | Why |
+|---|---|---|
+| Application type | **Web application** | the code is exchanged server-side with the secret; a *Desktop* or *Android* client has no secret to send, and a *Single page application* one would refuse this redirect |
+| Authorised redirect URI | `https://HOST/oauth` | the console's return page, the same value the other two providers use |
+| OAuth consent screen | scopes `openid`, `email`, `profile` | the identity is read from the ID token; no `userinfo` call is made, so no other scope is asked for |
+| Publishing status | *Testing* or *In production* | with `email` and `profile` only, an external app shows the "unverified application" screen beyond 100 users but is not blocked; a Workspace **internal** app never shows it |
+
+What the sign-in checks, and why each check is there:
+
+- The identity token must be issued for this application (`aud`), by Google (`iss` — both
+  `https://accounts.google.com` and `accounts.google.com` are accepted), inside its validity window,
+  and answer the `nonce` this browser was given.
+- Its **signature is not verified**, and does not need to be: it is read from the token endpoint's
+  own answer, over the TLS connection this confidential client opened (OpenID Connect Core
+  §3.1.3.7). Nothing is ever read from an `id_token` a browser sends.
+- **`email_verified` must be `true`.** This is the check that matters: a Google account may carry an
+  address the person typed at the consent screen, and matching on it would hand them the NYX account
+  of an address they do not own.
+- The account is matched on that address and nothing else — no short name is derived and tried.
+
+`GOOGLE_UNKNOWN_ACCOUNTS` reads exactly like `GITHUB_UNKNOWN_ACCOUNTS` above; a filed account
+carries `source: "google"`, the address as its `_id` and the local part as its `login`. Google
+carries no phone number in the token either, and the Workspace domain, when the account has one, is
+kept in `tid` (`hd`) without being used as a restriction.
+
+`GET /api/v1/cred/oauth/state?provider=google` returns the Google URL and the state cookie; `POST
+/api/v1/cred/login_sso` `{code, state}` finishes it, since the state says which provider issued it.
+`POST /api/v1/cred/login_google` does the same for callers that name it. `/api/v1/config` carries
+`login.google`, so the console shows the button only when the three settings are present.
+
 ## Probes and metrics
 
 | Endpoint | Token | Answer |
