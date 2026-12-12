@@ -403,6 +403,19 @@ v3.23.0 30/Nov/2026 Google sign-in, as a third provider behind the same door
   an address Google did not verify is one the person typed, and matching it would hand them an
   account by naming its address. Any Google account is accepted; `GOOGLE_UNKNOWN_ACCOUNTS` decides
   what an identity with no account gets. **736 tests**.
+
+v3.23.1 12/Dec/2026 A session says when it ends, so the console can sign out by itself
+  `finalize_login` publishes `cred.expires_at` — epoch seconds, UTC — with the token: the moment
+  Redis drops the key under `nyx_tok_<token>`, computed from `state.TOKEN_TTL_SECONDS`, the same
+  constant the TTL itself is set from. The 24 hours were written out in four places in
+  `routes/auth.py`; they have one home now.
+  The console schedules its own sign-out from that number, and its route guard refuses a page whose
+  token is past it, so a session that has run out ends on the sign-in screen with the session-lost
+  message instead of a frame whose every call answers `UNKNOWN_TOKEN`. A client that ignores the
+  field keeps the previous behaviour: the refusal of the first call still ends the session.
+  One test pins the number to the TTL Redis was given — a second opinion there would either throw a
+  signed-in user back to the form while the token was good, or leave it on a dead screen.
+  **737 tests**.
 """
 
 import json
