@@ -10,7 +10,7 @@ import threading
 from datetime import datetime, timedelta
 
 # Application metadata
-VERSION = "3.23.0"
+VERSION = "3.23.1"
 MODULE = "nyx_rest_" + str(os.getpid())
 
 # Config-derived constants (set during startup in nyx_rest_api_plus.py)
@@ -63,3 +63,8 @@ tokens = cachetools.TTLCache(maxsize=1000, ttl=5 * 60)
 tokenlock = threading.RLock()
 userlock = threading.RLock()
 userActivities = []
+
+# How long a session lasts: the TTL of the token in Redis, and of the cookies handed to Kibana,
+# Grafana and the rest. One number, read by `finalize_login` (which also publishes it as
+# `cred.expires_at` so the console can end the session by itself) and by the routes that revoke it.
+TOKEN_TTL_SECONDS = 3600 * 24

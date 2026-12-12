@@ -7,6 +7,7 @@ of the platform. The tests below exercise the real route (decorators included, h
 
 import json
 import sys
+import time
 import unittest
 from pathlib import Path
 
@@ -103,6 +104,24 @@ class LoginTests(RouteTestCase):
         cookies = response.headers.getlist("Set-Cookie")
         self.assertTrue(any("nyx_kibananyx=" in c for c in cookies))
         self.assertEqual(token in self.state.tokens, True)
+
+    def test_the_session_publishes_when_it_ends(self):
+        """`cred.expires_at` is the moment Redis drops the token, not a second opinion.
+
+        The console schedules its own sign-out from this number; if the two disagreed, it would
+        either throw a signed-in user back to the form while the token was still good, or leave it
+        on a screen whose every call answers UNKNOWN_TOKEN.
+        """
+        before = int(time.time())
+        code, body, response = self._login("alice@example.com", PASSWORD)
+        after = int(time.time())
+
+        token = body["cred"]["token"]
+        expires_at = body["cred"]["expires_at"]
+        self.assertIsInstance(expires_at, int)
+        self.assertEqual(self.redis.ttls["nyx_tok_" + token], self.state.TOKEN_TTL_SECONDS)
+        self.assertGreaterEqual(expires_at, before + self.state.TOKEN_TTL_SECONDS)
+        self.assertLessEqual(expires_at, after + self.state.TOKEN_TTL_SECONDS)
 
     # -- the inactive flag --------------------------------------------------
     def test_an_inactive_account_gets_no_token(self):

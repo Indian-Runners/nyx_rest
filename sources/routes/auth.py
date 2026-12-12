@@ -9,6 +9,7 @@ import uuid
 import random
 import logging
 import secrets
+import time
 
 import requests
 from passlib.hash import pbkdf2_sha256
@@ -163,7 +164,7 @@ def provision_inactive_account(es, profile, source="github"):
 
 def setACookie(privilege, privileges, resp, token):
     if "admin" in privileges or (len(privileges) > 0 and privilege in privileges):
-        state.redisserver.set("nyx_" + privilege.lower() + "_" + str(token), "OK", 3600 * 24)
+        state.redisserver.set("nyx_" + privilege.lower() + "_" + str(token), "OK", state.TOKEN_TTL_SECONDS)
         logger.info("Setting cookie for " + privilege)
         logger.info("Token fingerprint " + fingerprint(token))
         a = resp.set_cookie('nyx_' + privilege.lower(), str(token),
@@ -217,8 +218,14 @@ def finalize_login(usr, data, es, conn):
     # routes address a document, and that document is not always indexed under the login.
     usr["_source"]["docid"] = usr.get("_id") or usr["_source"]["id"]
 
+    # When the session ends, published with it. Epoch seconds, UTC: the console schedules its own
+    # sign-out from it (the token is dropped by Redis at that moment, and every call then answers
+    # UNKNOWN_TOKEN), instead of discovering the expiry on the first click that fails. Read from the
+    # same constant as the TTL below, so the two cannot drift.
+    expires_at = int(time.time()) + state.TOKEN_TTL_SECONDS
+
     try:
-        state.redisserver.set("nyx_tok_" + str(token), json.dumps(usr["_source"]), 3600 * 24)
+        state.redisserver.set("nyx_tok_" + str(token), json.dumps(usr["_source"]), state.TOKEN_TTL_SECONDS)
     except:
         logger.error("Unable to set redis token for " + fingerprint(token), exc_info=True)
         raise Exception("Unable to set redis token for " + fingerprint(token))
@@ -236,14 +243,14 @@ def finalize_login(usr, data, es, conn):
     resp = make_response(jsonify({
         'version': state.VERSION,
         'error': "",
-        'cred': {'token': token, 'user': usr["_source"]},
+        'cred': {'token': token, 'user': usr["_source"], 'expires_at': expires_at},
         "menus": finalcategory,
         "all_priv": all_priv,
         "all_filters": all_filters,
     }))
     resp.set_cookie('nyx_kibananyx', str(token), secure=state.COOKIESECURE, httponly=True)
     resp.set_cookie('nyx_grafananyx', str(token), secure=state.COOKIESECURE, httponly=True)
-    state.redisserver.set("nyx_grafananyx_" + str(token), "OK", 3600 * 24)
+    state.redisserver.set("nyx_grafananyx_" + str(token), "OK", state.TOKEN_TTL_SECONDS)
 
     for app in ["nodered", "anaconda", "cerebro", "grafana", "kibana", "logs", "amqc", "redis"]:
         setACookie(app, usr["_source"]["privileges"], resp, token)
@@ -786,7 +793,7 @@ def register(api, name_space):
                             state.tokens[token]["mustResetPassword"] = False
                     payload = state.tokens.get(token)
                     if payload is not None:
-                        state.redisserver.set("nyx_tok_" + str(token), json.dumps(payload), 3600 * 24)
+                        state.redisserver.set("nyx_tok_" + str(token), json.dumps(payload), state.TOKEN_TTL_SECONDS)
                 return {"error": ""}
             else:
                 return {"error": "wrongpassword"}
