@@ -252,7 +252,12 @@ def finalize_login(usr, data, es, conn):
     resp.set_cookie('nyx_grafananyx', str(token), secure=state.COOKIESECURE, httponly=True)
     state.redisserver.set("nyx_grafananyx_" + str(token), "OK", state.TOKEN_TTL_SECONDS)
 
-    for app in ["nodered", "anaconda", "cerebro", "grafana", "kibana", "logs", "amqc", "redis"]:
+    # One cookie per guarded path, set only when the account carries the privilege: nginx reads
+    # `nyx_<app>` to decide whether to open that location. `kaoto` was missing from this list while
+    # `/kaoto/` was already reading `nyx_kaoto`, so the designer only worked for browsers that
+    # happened to carry `nyx_kibananyx` from another visit.
+    for app in ["nodered", "anaconda", "cerebro", "grafana", "kibana", "logs", "amqc", "redis",
+                "kaoto"]:
         setACookie(app, usr["_source"]["privileges"], resp, token)
 
     pushHistoryToELK(request, 0, usr["_source"], str(token), "")
