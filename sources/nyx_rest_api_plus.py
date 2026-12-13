@@ -416,6 +416,17 @@ v3.23.1 12/Dec/2026 A session says when it ends, so the console can sign out by 
   One test pins the number to the TTL Redis was given — a second opinion there would either throw a
   signed-in user back to the form while the token was good, or leave it on a dead screen.
   **737 tests**.
+
+v3.23.2 13/Dec/2026 The login publishes the kaoto cookie the designer's guard reads
+  `kaoto_guard.conf` (deployment repository) reads `nyx_kaoto` first and falls back to
+  `nyx_kibananyx`, but nothing ever set the first one: `setACookie` iterated `nodered, anaconda,
+  cerebro, grafana, kibana, logs, amqc, redis`. An account carrying the `kaoto` privilege therefore
+  reached `/kaoto/` only if its browser happened to hold `nyx_kibananyx` from an earlier Kibana
+  visit, and a fresh sign-in answered `403 Forbidden` with nothing in the nginx or the API log.
+  `kaoto` joins the list: the cookie is set for the accounts that hold the privilege, and only for
+  those, since it is what nginx reads to open the location.
+  One test asserts the cookie is absent without the privilege and present with it.
+  **738 tests**.
 """
 
 import json

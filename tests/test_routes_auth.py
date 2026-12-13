@@ -105,6 +105,28 @@ class LoginTests(RouteTestCase):
         self.assertTrue(any("nyx_kibananyx=" in c for c in cookies))
         self.assertEqual(token in self.state.tokens, True)
 
+    def test_a_guarded_path_gets_its_own_cookie_only_when_the_privilege_is_held(self):
+        """`/kaoto/` reads `nyx_kaoto`, so the login has to publish it.
+
+        The cookie is the only thing nginx has to work with: an account holding `kaoto` must leave
+        the form carrying `nyx_kaoto`, and an account without it must not — otherwise the guard
+        opens the designer to a privilege the account was never granted.
+        """
+        code, body, response = self._login("alice@example.com", PASSWORD)
+        cookies = response.headers.getlist("Set-Cookie")
+        self.assertFalse(any(c.startswith("nyx_kaoto=") for c in cookies),
+                         "an account without the kaoto privilege must not get the cookie")
+
+        self.es.docs["nyx_user"]["kaoto@example.com"] = {
+            "login": "kaoto", "privileges": ["kaoto"], "language": "fr", "filters": [],
+            "password": self.es.docs["nyx_user"]["alice@example.com"]["password"],
+        }
+        code, body, response = self._login("kaoto@example.com", PASSWORD)
+        self.assertEqual(code, 200)
+        cookies = response.headers.getlist("Set-Cookie")
+        self.assertTrue(any(c.startswith("nyx_kaoto=") for c in cookies),
+                        "the kaoto privilege must publish nyx_kaoto")
+
     def test_the_session_publishes_when_it_ends(self):
         """`cred.expires_at` is the moment Redis drops the token, not a second opinion.
 
