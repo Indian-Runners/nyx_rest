@@ -93,9 +93,17 @@ def compute_kibana_url(dashboard_dict, appl):
     url = shorturl + "&_a=(filters:!()," + query + ")"
 
     space = ''
-    if dash.get('_source').get('namespace') and \
-            dash.get('_source').get('namespace') != 'default':
-        space = 's/' + dash.get('_source').get('namespace')
+    # Kibana 9 stores a saved object's spaces in `namespaces` (an array, `['default']` when
+    # unassigned); older saved objects carried a single `namespace` string. Reading only
+    # `namespace` left a dashboard in another space without its `s/<space>` prefix: the console
+    # asked the default space for a dashboard it does not hold.
+    namespace = dash.get('_source').get('namespace')
+    if not namespace:
+        namespaces = dash.get('_source').get('namespaces') or []
+        if namespaces:
+            namespace = namespaces[0]
+    if namespace and namespace != 'default':
+        space = 's/' + namespace
 
     finalurl = ('./kibananyx/' + space + url).replace("//", "/")
     finalshorturl = ('./kibananyx/' + space + shorturl).replace("//", "/")

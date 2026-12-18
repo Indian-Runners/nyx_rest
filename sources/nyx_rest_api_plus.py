@@ -438,6 +438,14 @@ v3.23.3 18/Dec/2026 Kibana dashboard URL: Kibana 9 reads the panels from the sav
   `&_a=(filters:!(),query:...)` carrying the saved search; the short URL is unchanged.
   The console writes the same URL in `utils/kibanaUrl.js` and `KibanaEditor`.
   **738 tests**.
+
+v3.23.4 18/Dec/2026 Kibana dashboard in another space: the `s/<space>` prefix is computed again
+  Kibana 9 stores a saved object's spaces in `namespaces` (an array, `['default']` when
+  unassigned) and no longer in the old `namespace` string. `compute_kibana_url` only read
+  `namespace`, so a dashboard in another space got a URL without `s/<space>` — for both `url` and
+  `shorturl`: the console asked the default space for a dashboard it does not hold. The space is
+  read from `namespaces` (with `namespace` kept as a fallback for older saved objects).
+  **740 tests**.
 """
 
 import json
