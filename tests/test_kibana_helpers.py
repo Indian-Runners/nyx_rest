@@ -116,29 +116,29 @@ class ComputeKibanaUrlTests(unittest.TestCase):
 
         self.assertEqual((url, shorturl), ("INVALIDURL", "INVALIDURL"))
 
-    def test_the_embed_url_carries_the_time_range_the_panels_and_the_space(self):
+    def test_the_embed_url_carries_the_time_range_the_query_and_the_space(self):
         dashboards = {"abc": a_dashboard()}
 
         url, shorturl = kibana_helpers.compute_kibana_url(dashboards, an_app())
 
-        self.assertTrue(url.startswith("./kibananyx/s/energy/app/kibana#/dashboard/abc?embed=true"),
-                        url)
+        self.assertTrue(
+            url.startswith("./kibananyx/s/energy/app/dashboards#/view/abc?embed=true"), url)
         self.assertIn("time:(from:now-7d,mode:quick,to:now)", url)
         self.assertIn("refreshInterval:(pause:!t,value:0)", url)
-        self.assertIn("options:(useMargins:!t,hidePanelTitles:!f)", url)
-        self.assertIn("ref-1", url, "the panel reference of a 7.x dashboard is resolved")
-        self.assertIn("a%20b%25", url, "a colour key is percent-escaped")
-        self.assertIn("c%20d", url)
         self.assertIn("status:ok", url, "the saved query of the dashboard is kept")
-        self.assertTrue(shorturl.startswith("./kibananyx/s/energy/app/dashboards#/view/abc"),
-                        shorturl)
+        self.assertIn("_a=(filters:!(),query:", url)
+        self.assertNotIn("panels", url,
+                         "Kibana 9 reads the panels from the saved object, not from the URL")
+        self.assertTrue(
+            shorturl.startswith("./kibananyx/s/energy/app/dashboards#/view/abc"), shorturl)
+        self.assertNotIn("_a=", shorturl, "the short URL does not carry the query")
 
     def test_a_default_space_is_not_prefixed(self):
         dashboards = {"abc": a_dashboard(namespace="default")}
 
         url, _ = kibana_helpers.compute_kibana_url(dashboards, an_app())
 
-        self.assertTrue(url.startswith("./kibananyx/app/kibana#"), url)
+        self.assertTrue(url.startswith("./kibananyx/app/dashboards#/view/abc"), url)
 
     def test_the_configured_time_range_and_refresh_win(self):
         dashboards = {"abc": a_dashboard()}
@@ -182,7 +182,8 @@ class ComputeKibanaUrlTests(unittest.TestCase):
 
         url, _ = kibana_helpers.compute_kibana_url(dashboards, an_app())
 
-        self.assertIn("id:p1", url)
+        self.assertNotIn("panels", url, "the URL carries no panel list, whatever the version")
+        self.assertNotIn("p1", url)
 
 
 class FakeMenuES:
@@ -299,7 +300,7 @@ class ComputeMenusTests(unittest.TestCase):
 
         app = self.build(es, self.user())[0]["submenus"][0]["apps"][0]
 
-        self.assertTrue(app["config"]["url"].startswith("./kibananyx/s/energy/app/kibana#"))
+        self.assertTrue(app["config"]["url"].startswith("./kibananyx/s/energy/app/dashboards#/view/"))
         self.assertEqual(len(es.indexed), 1, "the stale url is written back")
 
     def test_an_application_whose_url_is_already_right_is_not_rewritten(self):
