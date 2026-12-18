@@ -72,29 +72,30 @@ class DictDashboardTests(unittest.TestCase):
         self.assertEqual(es.search.call_args.kwargs.get("index"), ".kibana*")
 
 
-def a_dashboard(namespace="energy", version="7.0.0"):
-    return {
-        "_id": "dashboard:abc",
-        "_source": {
-            "dashboard": {
-                "description": "Conso",
-                # True/False must travel as Kibana's !t/!f
-                "optionsJSON": json.dumps({"useMargins": True, "hidePanelTitles": False}),
-                "panelsJSON": json.dumps([
-                    {"id": "p1", "type": "visualization", "panelRefName": "panel_0"},
-                    {"id": "p2", "type": "visualization",
-                     "embeddableConfig": {"colors": {"a b%": "#ffffff"},
-                                          "vis": {"colors": {"c d": "#000000"}}}},
-                ]),
-                "kibanaSavedObjectMeta": {
-                    "searchSourceJSON": json.dumps({"query": {"query_string": {"query": "status:ok"}}})
-                },
+def a_dashboard(namespace: "str | None" = "energy", version="7.0.0", namespaces=None):
+    source = {
+        "dashboard": {
+            "description": "Conso",
+            # True/False must travel as Kibana's !t/!f
+            "optionsJSON": json.dumps({"useMargins": True, "hidePanelTitles": False}),
+            "panelsJSON": json.dumps([
+                {"id": "p1", "type": "visualization", "panelRefName": "panel_0"},
+                {"id": "p2", "type": "visualization",
+                 "embeddableConfig": {"colors": {"a b%": "#ffffff"},
+                                      "vis": {"colors": {"c d": "#000000"}}}},
+            ]),
+            "kibanaSavedObjectMeta": {
+                "searchSourceJSON": json.dumps({"query": {"query_string": {"query": "status:ok"}}})
             },
-            "references": [{"name": "panel_0", "id": "ref-1", "type": "visualization"}],
-            "migrationVersion": {"dashboard": version},
-            "namespace": namespace,
         },
+        "references": [{"name": "panel_0", "id": "ref-1", "type": "visualization"}],
+        "migrationVersion": {"dashboard": version},
     }
+    if namespace is not None:
+        source["namespace"] = namespace
+    if namespaces is not None:
+        source["namespaces"] = namespaces
+    return {"_id": "dashboard:abc", "_source": source}
 
 
 def an_app(**config):
@@ -139,6 +140,24 @@ class ComputeKibanaUrlTests(unittest.TestCase):
         url, _ = kibana_helpers.compute_kibana_url(dashboards, an_app())
 
         self.assertTrue(url.startswith("./kibananyx/app/dashboards#/view/abc"), url)
+
+    def test_a_kibana9_dashboard_in_another_space_keeps_its_prefix(self):
+        # Kibana 9 stores the spaces in `namespaces` (an array); no `namespace` field.
+        dashboards = {"abc": a_dashboard(namespace=None, namespaces=["energy"])}
+
+        url, shorturl = kibana_helpers.compute_kibana_url(dashboards, an_app())
+
+        self.assertTrue(url.startswith("./kibananyx/s/energy/app/dashboards#/view/abc"), url)
+        self.assertTrue(shorturl.startswith("./kibananyx/s/energy/app/dashboards#/view/abc"),
+                        shorturl)
+
+    def test_a_kibana9_dashboard_in_the_default_space_has_no_prefix(self):
+        dashboards = {"abc": a_dashboard(namespace=None, namespaces=["default"])}
+
+        url, shorturl = kibana_helpers.compute_kibana_url(dashboards, an_app())
+
+        self.assertTrue(url.startswith("./kibananyx/app/dashboards#/view/abc"), url)
+        self.assertTrue(shorturl.startswith("./kibananyx/app/dashboards#/view/abc"), shorturl)
 
     def test_the_configured_time_range_and_refresh_win(self):
         dashboards = {"abc": a_dashboard()}
