@@ -51,8 +51,8 @@ def compute_kibana_url(dashboard_dict, appl):
     if appl.get('config').get('kibanaId') is None:
         return appl.get('config').get('url')
 
-    url = "/dashboard/" + appl.get('config')['kibanaId'] + ""
-    shorturl = "/app/dashboards#/view/" + appl.get('config')['kibanaId'] + ""
+    kibana_id = appl.get('config')['kibanaId']
+    base = "/app/dashboards#/view/" + kibana_id
 
     time = "from:now-7d,mode:quick,to:now"
 
@@ -69,59 +69,18 @@ def compute_kibana_url(dashboard_dict, appl):
 
     try:
         dash = dashboard_dict[appl.get('config').get('kibanaId')]
-    except:
+    except Exception:
         logger.error("Unable to compute kibana URL")
         logger.error(appl.get('config'))
         return 'INVALIDURL', 'INVALIDURL'
 
     dash_obj = dash.get('_source').get('dashboard')
 
-    url += "?embed=true&_g=(" + refresh + ",time:(" + time + "))"
-    shorturl += "?embed=true&_g=(" + refresh + ",time:(" + time + "))"
-    url += "&_a=(description:'" + dash_obj.get('description') + "'"
-    url += ",filters:!(),fullScreenMode:!f"
-
-    if dash_obj.get('optionsJSON'):
-        options = json.loads(dash_obj.get('optionsJSON'))
-        url_options = ','.join(
-            [str(k) + ':' + str(v) for k, v in options.items()]
-        ).replace('True', '!t').replace('False', '!f')
-        url += ",options:(" + url_options + ")"
-    else:
-        url += ",options:()"
-
-    panels = []
-    panels_json = json.loads(dash_obj.get('panelsJSON'))
-
-    for pan in panels_json:
-        if dash.get('_source').get('migrationVersion') and \
-           dash.get('_source').get('migrationVersion').get('dashboard') in [
-               '7.0.0', '7.1.0', '7.2.0', '7.3.0']:
-            for ref in dash.get('_source').get('references'):
-                if ref.get('name') == pan.get('panelRefName'):
-                    pan['id'] = ref.get('id')
-                    pan['type'] = ref.get('type')
-
-        if pan is not None and pan.get("embeddableConfig") is not None and \
-                pan["embeddableConfig"].get("colors") is not None:
-            newcols = {}
-            for colkey in pan["embeddableConfig"]["colors"]:
-                newcols[colkey.replace("%", "%25").replace(" ", "%20")] = \
-                    pan["embeddableConfig"]["colors"][colkey]
-            pan["embeddableConfig"]["colors"] = newcols
-
-        if pan is not None and pan.get("embeddableConfig") is not None and \
-                pan["embeddableConfig"].get("vis") is not None and \
-                pan["embeddableConfig"]["vis"].get("colors") is not None:
-            newcols = {}
-            for colkey in pan["embeddableConfig"]["vis"]["colors"]:
-                newcols[colkey.replace("%", "%25").replace(" ", "%20")] = \
-                    pan["embeddableConfig"]["vis"]["colors"][colkey]
-            pan["embeddableConfig"]["vis"]["colors"] = newcols
-
-        panels.append(prison.dumps(pan))
-
-    url += ",panels:!(" + ','.join(panels).replace('#', "%23").replace('&', "%26") + ")"
+    # Kibana 9 reads the panels from the dashboard saved object: the old Kibana 6/7 URL state
+    # (`_a=(...,panels:!(...))` on `/app/kibana#/dashboard/<id>`) made every panel fail with
+    # "missing argument: [esaggs] > [indexPatternLoad]". Only the period/refresh (`_g`) and the
+    # search query (`_a`) stay in the URL.
+    shorturl = base + "?embed=true&_g=(" + refresh + ",time:(" + time + "))"
 
     query = "query:(language:lucene,query:'*')"
 
@@ -131,15 +90,15 @@ def compute_kibana_url(dashboard_dict, appl):
         if query_2.get('query'):
             query = 'query:' + prison.dumps(query_2.get('query'))
 
-    url += "," + query + ",timeRestore:!f,title:Test,viewMode:view)"
+    url = shorturl + "&_a=(filters:!()," + query + ")"
 
     space = ''
     if dash.get('_source').get('namespace') and \
             dash.get('_source').get('namespace') != 'default':
         space = 's/' + dash.get('_source').get('namespace')
 
-    finalurl = ('./kibananyx/' + space + "/app/kibana#" + url).replace("//", "/")
-    finalshorturl = ('./kibananyx/' + space + "" + shorturl).replace("//", "/")
+    finalurl = ('./kibananyx/' + space + url).replace("//", "/")
+    finalshorturl = ('./kibananyx/' + space + shorturl).replace("//", "/")
     return finalurl, finalshorturl
 
 

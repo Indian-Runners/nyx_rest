@@ -427,6 +427,17 @@ v3.23.2 13/Dec/2026 The login publishes the kaoto cookie the designer's guard re
   those, since it is what nginx reads to open the location.
   One test asserts the cookie is absent without the privilege and present with it.
   **738 tests**.
+
+v3.23.3 18/Dec/2026 Kibana dashboard URL: Kibana 9 reads the panels from the saved object
+  `compute_kibana_url` wrote the Kibana 6/7 URL state, `/app/kibana#/dashboard/<id>?_a=(...,panels:!(...))`.
+  Kibana 9 loads a dashboard's panels from its saved object, but the stale `panels` entry still
+  wins: every panel answered "missing argument: [esaggs] > [indexPatternLoad] >
+  indexPatternLoad requires the \"id\" argument", so "Ouvrir dans Kibana" from the application's
+  configuration panel opened a grid of red panels. The URL is now the modern
+  `/app/dashboards#/view/<id>?embed=true&_g=(...)` (period and refresh) plus
+  `&_a=(filters:!(),query:...)` carrying the saved search; the short URL is unchanged.
+  The console writes the same URL in `utils/kibanaUrl.js` and `KibanaEditor`.
+  **738 tests**.
 """
 
 import json
