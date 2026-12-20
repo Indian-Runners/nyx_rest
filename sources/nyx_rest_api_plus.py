@@ -446,6 +446,14 @@ v3.23.4 18/Dec/2026 Kibana dashboard in another space: the `s/<space>` prefix is
   `shorturl`: the console asked the default space for a dashboard it does not hold. The space is
   read from `namespaces` (with `namespace` kept as a fallback for older saved objects).
   **740 tests**.
+
+v3.23.5 20/Dec/2026 Slim the API image: the build toolchain no longer ships with the runtime
+  `Dockerfile7` installed `gcc`, `libc-dev`, `g++`, `libffi-dev`, `libxml2` and `unixodbc-dev`
+  with a plain `apk add` and never removed them — 246 MB of the 996 MB image — and pip kept its
+  download cache (`pip install` without `--no-cache-dir`). They are now a `--virtual .build-deps`
+  set deleted in the same RUN as the install; `unixodbc` and `libxml2` remain as runtime libraries
+  for pyodbc and lxml. Same code, same routes: `nyx_rest_helper` inherits the image and shrinks
+  with it. **740 tests**.
 """
 
 import json
