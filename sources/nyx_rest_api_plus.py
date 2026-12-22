@@ -454,6 +454,14 @@ v3.23.5 20/Dec/2026 Slim the API image: the build toolchain no longer ships with
   set deleted in the same RUN as the install; `unixodbc` and `libxml2` remain as runtime libraries
   for pyodbc and lxml. Same code, same routes: `nyx_rest_helper` inherits the image and shrinks
   with it. **740 tests**.
+
+v3.23.6 22/Dec/2026 A SQL record with a NULL date or timestamp is readable again
+  `GET /pg_generic/<table>/<col>/<key>` called `.isoformat()` on every column typed date or
+  timestamp without checking for NULL; the `AttributeError` landed in the `except`, which answered
+  `unable to read record` with `data: null`. On `airport_flight` a departure has no arrival time
+  and an arrival no departure time, so every row carried a NULL timestamp and no record detail
+  opened in the console. A NULL now comes back as `null`, with its `_$type` beside it; the same
+  guard is in the SQL Server branch. **742 tests**.
 """
 
 import json

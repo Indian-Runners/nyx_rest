@@ -424,10 +424,15 @@ def register(app, api, name_space):
 
                         res2 = {}
                         for index, x in enumerate(cursor.description):
-                            if x[1] in [1082, 1184, 1114]:
-                                res2[x[0]] = res[index].isoformat()
+                            value = res[index]
+                            # A NULL date or timestamp is a legitimate value (a departure
+                            # has no arrival time): calling .isoformat() on None raised
+                            # AttributeError, so a record with an empty date column could
+                            # not be read.
+                            if x[1] in [1082, 1184, 1114] and value is not None:
+                                res2[x[0]] = value.isoformat()
                             else:
-                                res2[x[0]] = res[index]
+                                res2[x[0]] = value
                             res2[x[0] + "_$type"] = convert_sql_server_type_to_python_type(
                                 x[1].__name__
                             )
@@ -444,10 +449,15 @@ def register(app, api, name_space):
 
                         res2 = {}
                         for index, x in enumerate(cursor.description):
-                            if x[1] in [1082, 1184, 1114]:
-                                res2[x[0]] = res[index].isoformat()
+                            value = res[index]
+                            # A NULL date or timestamp is a legitimate value (a departure
+                            # has no arrival time): calling .isoformat() on None raised
+                            # AttributeError, so a record with an empty date column could
+                            # not be read.
+                            if x[1] in [1082, 1184, 1114] and value is not None:
+                                res2[x[0]] = value.isoformat()
                             else:
-                                res2[x[0]] = res[index]
+                                res2[x[0]] = value
                             res2[x[0] + "_$type"] = x[1]
 
                     dbconn.commit()

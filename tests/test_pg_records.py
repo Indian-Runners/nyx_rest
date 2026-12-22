@@ -11,6 +11,7 @@ a failed statement is rolled back on the connection that ran it, and the read ro
 an error instead of raising through Flask.
 """
 
+import datetime
 import sys
 import unittest
 from pathlib import Path
@@ -39,13 +40,15 @@ class FakeCursor:
         self.connection.executed.append((query, params))
         if self.connection.execute_error is not None:
             raise self.connection.execute_error
-        self.description = [("brand", 1043), ("year", 23)]
+        self.description = self.connection.description or [("brand", 1043), ("year", 23)]
 
     def fetchone(self):
+        if self.connection.row is not None:
+            return self.connection.row
         return ("Ford", 1964)
 
     def fetchall(self):
-        return [("Ford", 1964)]
+        return [self.fetchone()]
 
     def close(self):
         pass
@@ -60,7 +63,7 @@ class FakeCursor:
 class FakePGConnection:
     """Double of the shared psycopg2 connection: records what the route does to it."""
 
-    def __init__(self, execute_error=None, rollback_error=None):
+    def __init__(self, execute_error=None, rollback_error=None, description=None, row=None):
         self.executed = []
         self.commits = 0
         self.rollbacks = 0
@@ -68,6 +71,8 @@ class FakePGConnection:
         self.autocommit = False
         self.execute_error = execute_error
         self.rollback_error = rollback_error
+        self.description = description
+        self.row = row
 
     def cursor(self):
         return FakeCursor(self)
@@ -192,6 +197,60 @@ class FailedStatementTests(RouteTestCase):
         self.assertEqual(body["error"], "unable to load data")
         self.assertEqual(body["records"], [])
         self.assertEqual(pg.rollbacks, 1)
+
+
+@unittest.skipUnless(data_routes is not None, "routes.data non importable")
+class NullableDateColumnTests(RouteTestCase):
+    """A SQL record whose date or timestamp column is NULL is still readable.
+
+    `GET /pg_generic/<table>/<col>/<key>` called `.isoformat()` on every column typed
+    date or timestamp without checking for NULL: the AttributeError hit the `except` and
+    the route answered `unable to read record` with `data: null`. On `airport_flight` a
+    departure has no arrival time (and the other way round), so every row carried a NULL
+    timestamp and no record detail could be opened in the console.
+    """
+
+    route_modules = (data_routes,)
+
+    def setUp(self):
+        super().setUp()
+        self.token = self.login_as("alice@example.com", ["YUL"])
+
+    def _patch_connection(self, connection):
+        original = data_routes.get_postgres_connection
+        data_routes.get_postgres_connection = lambda: connection
+        self.addCleanup(setattr, data_routes, "get_postgres_connection", original)
+
+    def _read(self, description, row):
+        pg = FakePGConnection(description=description, row=row)
+        self._install("pg_connection", pg)
+        self._patch_connection(pg)
+        return self.call("get", "/api/v1/pg_generic/airport_flight/id/2", self.token)
+
+    def test_a_null_timestamp_is_returned_as_null(self):
+        code, body, _ = self._read(
+            [("id", 20), ("std", 1114), ("sta", 1114), ("etd", 1184), ("flight_date", 1082)],
+            (2, datetime.datetime(2026, 12, 22, 2, 30), None, None,
+             datetime.date(2026, 12, 21)),
+        )
+        self.assertEqual(code, 200)
+        self.assertEqual(body["error"], "")
+        self.assertEqual(body["data"]["std"], "2026-12-22T02:30:00")
+        self.assertIsNone(body["data"]["sta"])
+        self.assertIsNone(body["data"]["etd"])
+        self.assertEqual(body["data"]["flight_date"], "2026-12-21")
+        self.assertEqual(body["data"]["sta_$type"], 1114)
+
+    def test_dates_are_still_serialized_in_all_three_types(self):
+        stamp = datetime.datetime(2026, 12, 22, 2, 30)
+        _, body, _ = self._read(
+            [("d", 1082), ("ts", 1114), ("tz", 1184)],
+            (datetime.date(2026, 12, 21), stamp, stamp),
+        )
+        self.assertEqual(body["error"], "")
+        self.assertEqual(body["data"]["d"], "2026-12-21")
+        self.assertEqual(body["data"]["ts"], "2026-12-22T02:30:00")
+        self.assertEqual(body["data"]["tz"], "2026-12-22T02:30:00")
 
 
 @unittest.skipUnless(data_routes is not None, "routes.data non importable")
