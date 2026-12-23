@@ -180,45 +180,6 @@ class MessageDispatchTests(HelperTestCase):
         self.assertFalse(load.called)
         self.assertFalse(mail.called)
 
-    def test_a_kibana_export_needs_every_index_of_the_dashboard(self):
-        self.cluster()
-        with mock.patch.object(helper, "load_rules", return_value={}), \
-                mock.patch.object(helper, "kibana_indices", return_value=["a", "b"]), \
-                mock.patch.object(helper, "may_export", side_effect=[True, False]), \
-                mock.patch.object(helper, "remoteKibanaData") as load:
-            helper.messageReceived("/queue/REST_LOAD_KIBANA",
-                                   __import__("json").dumps(self.message()), {})
-
-        self.assertFalse(load.called, "one refused index refuses the whole export")
-
-    def test_a_kibana_export_is_summarised_for_the_mail(self):
-        self.cluster()
-        produced = {"records": 12, "fileName": "export_x.xlsx",
-                    "timing": {"load": 2, "export": 3, "process": 1}}
-        with mock.patch.object(helper, "load_rules", return_value={}), \
-                mock.patch.object(helper, "kibana_indices", return_value=["a"]), \
-                mock.patch.object(helper, "may_export", return_value=True), \
-                mock.patch.object(helper, "remoteKibanaData", return_value=produced), \
-                mock.patch.object(helper, "sendMail") as mail:
-            helper.messageReceived("/queue/REST_LOAD_KIBANA",
-                                   __import__("json").dumps(self.message()), {})
-
-        task = mail.call_args.args[0]
-        self.assertEqual(task["total"], 12)
-        self.assertEqual(task["file"], "./outputs/export_x.xlsx")
-        self.assertEqual(task["took"], 6, "the three timings are added up")
-
-    def test_a_kibana_export_without_rules_or_index_is_refused(self):
-        self.cluster()
-        for rules, indices in ((None, ["a"]), ({}, [])):
-            with self.subTest(rules=rules, indices=indices), \
-                    mock.patch.object(helper, "load_rules", return_value=rules), \
-                    mock.patch.object(helper, "kibana_indices", return_value=indices), \
-                    mock.patch.object(helper, "remoteKibanaData") as load:
-                helper.messageReceived("/queue/REST_LOAD_KIBANA",
-                                       __import__("json").dumps(self.message()), {})
-                self.assertFalse(load.called)
-
     def test_a_message_for_another_queue_is_ignored(self):
         self.cluster()
         with mock.patch.object(helper, "remoteLoadData") as load:
@@ -428,13 +389,6 @@ class MoreDispatchTests(HelperTestCase):
                                             "user": ALICE, "outputformat": "csv"})
         self.assertEqual(result, "data")
         self.assertFalse(load.call_args.args[7], "the worker is not the API: is_rest_api is False")
-
-        with mock.patch.object(helper, "kibanaData", return_value="kibana") as kibana:
-            self.assertEqual(
-                helper.remoteKibanaData({"matchrequest": {}, "user": ALICE, "outputformat": "xlsx"}),
-                "kibana",
-            )
-        self.assertEqual(kibana.call_args.args[5], False)
 
 
 class CleanupTests(HelperTestCase):

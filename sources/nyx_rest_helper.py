@@ -24,8 +24,8 @@ from functools import wraps
 from elasticsearch import Elasticsearch as ES
 from logstash_async.handler import AsynchronousLogstashHandler
 
-from common import loadData ,kibanaData
-from lib.export_authz import kibana_indices, load_rules, may_export
+from common import loadData
+from lib.export_authz import load_rules, may_export
 from pg_common import loadPGData
 import state
 from config import settings
@@ -34,7 +34,7 @@ from config import settings
 # Dockerfilehelper), so the version it announces on the broker is the API's.
 VERSION=state.VERSION
 MODULE="NYX_Helper"
-QUEUE=["/queue/REST_LOAD_DATA","/queue/REST_LOAD_PGDATA","/queue/REST_LOAD_KIBANA"]
+QUEUE=["/queue/REST_LOAD_DATA","/queue/REST_LOAD_PGDATA"]
 
 pg_connection=None
 pg_thread=None
@@ -177,27 +177,6 @@ def messageReceived(destination,message,headers):
         # the recipient is the real one, and that is all this path can promise for now.
         mes["user"]=user
         res=remoteLoadPGData(mes)
-        notify_export_ready(mes,res)
-        sendMail(res,mes)
-
-    if "LOAD_KIBANA" in destination:
-        mes=json.loads(message)
-        user=account_behind(mes)
-        rules=load_rules(es)
-        indices=kibana_indices(mes.get("matchrequest"))
-        if user is None or rules is None or not indices:
-            logger.error("LOAD_KIBANA refused: unknown account, unreadable rules or no index")
-            return
-        allowed=all(may_export(indice, user, rules) for indice in indices)
-        if not allowed:
-            logger.error("LOAD_KIBANA refused: %s may not export %s", user.get("id"), indices)
-            return
-        mes["user"]=user
-        res=remoteKibanaData(mes)
-        res["total"]=res["records"]
-        res["file"]="./outputs/"+res["fileName"]
-        res["took"]=res["timing"]["load"]+res["timing"]["export"]+res["timing"]["process"]
-        #res=remoteLoadData(mes)
         notify_export_ready(mes,res)
         sendMail(res,mes)
 
@@ -389,12 +368,6 @@ def remoteLoadPGData(message):
         logger.error("Unable to export the SQL app " + str(message.get("appid")), exc_info=True)
         rollback_pg_connection(pg_connection)
         raise
-
-def remoteKibanaData(message):
-    logger.info("=== "*10)
-    logger.info(message)
-    #(es,conn,matchrequest,user,outputformat,is_rest_api,OUTPUT_URL,OUTPUT_FOLDER):
-    return kibanaData(es,conn,message["matchrequest"],message["user"],message["outputformat"],False,OUTPUT_URL,OUTPUT_FOLDER)
 
 logging.basicConfig(level=logging.INFO,format='%(asctime)s %(levelname)s %(module)s - %(funcName)s: %(message)s', datefmt="%Y-%m-%d %H:%M:%S")
 logger = logging.getLogger()

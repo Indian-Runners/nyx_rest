@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sources"))
 
-from lib.export_authz import kibana_indices, load_rules, may_export  # noqa: E402
+from lib.export_authz import load_rules, may_export  # noqa: E402
 
 
 def rule(pattern, privileges="", **fields):
@@ -64,20 +64,6 @@ class MayExportTest(unittest.TestCase):
     def test_invalid_pattern_does_not_grant(self):
         # A malformed rule must be ignored, not treated as "no rule matched, therefore allowed".
         self.assertFalse(may_export("nyx_secret", ENGINEER, [rule("(unclosed", "A1")]))
-
-
-class KibanaIndicesTest(unittest.TestCase):
-    def test_reads_every_index_line_of_an_msearch_body(self):
-        body = 'nyx_energy,nyx_app\n{"query":{"match_all":{}}}\nnyx_user\n{"size":0}'
-        self.assertEqual(kibana_indices(body), ["nyx_energy", "nyx_app", "nyx_user"])
-
-    def test_body_without_an_index_line_yields_nothing(self):
-        # Nothing to authorise means nothing is exported: the worker refuses an empty list.
-        self.assertEqual(kibana_indices('{"query":{"match_all":{}}}'), [])
-
-    def test_missing_body(self):
-        for value in (None, ""):
-            self.assertEqual(kibana_indices(value), [])
 
 
 class FakeClient:

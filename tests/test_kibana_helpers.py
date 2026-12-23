@@ -1,9 +1,13 @@
 """Tests for the Kibana URL helpers and the menu builder.
 
 `kibana_helpers.py` was covered at 15 %: a console menu is built by `computeMenus`, which asks the
-cluster for every application, drops what the account may not see, computes a Kibana embed URL per
-dashboard and rewrites what does not match the stored document. None of that had a test, and the URL
-is the one piece where a mistake is visible to every user at once.
+cluster for every application, drops what the account may not see, computes a Kibana short URL
+per dashboard and rewrites what does not match the stored document. None of that had a test, and
+the URL is the one piece where a mistake is visible to every user at once.
+
+Short URL only: the console no longer uses the long URL whose `_a=(query:…)` carried the search
+bar, the query filters and the hidden query. `compute_kibana_url` returns the short URL alone and
+`computeMenus` leaves `config.url` untouched (the field stays in the stored documents).
 """
 
 import copy
@@ -17,44 +21,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sources"))
 
 import kibana_helpers                                                          # noqa: E402
 import state                                                                   # noqa: E402
-
-
-class CleanUrlTests(unittest.TestCase):
-    def test_an_old_embed_code_becomes_a_bare_url(self):
-        html = ('<iframe src="https://energy.example/kibana/app/dashboards#/view/abc" '
-                'height="600" width="800"></iframe>')
-
-        self.assertEqual(
-            kibana_helpers.clean_kibana_url_0(html),
-            "energy.example/kibananyx/app/dashboards#/view/abc",
-        )
-
-    def test_a_url_without_embed_code_is_left_alone(self):
-        self.assertEqual(
-            kibana_helpers.clean_kibana_url_0("energy.example/kibana/app/x"),
-            "energy.example/kibananyx/app/x",
-        )
-
-
-class CleanQueryTests(unittest.TestCase):
-    def test_an_empty_query_is_replaced_by_the_user_filter(self):
-        url = "dash?embed=true&_g=(query:'')"
-
-        cleaned = kibana_helpers.clean_kibana_url(url, "tenant", ["a", "b"])
-
-        self.assertIn("query:'(tenant:a OR tenant:b)'", cleaned)
-
-    def test_an_existing_query_keeps_its_terms_and_the_filter_is_and_ed(self):
-        url = "dash?_g=(query:'status:ok')"
-
-        cleaned = kibana_helpers.clean_kibana_url(url, "tenant", ["a"])
-
-        self.assertIn("query:'status:ok AND (tenant:a)'", cleaned)
-
-    def test_a_url_without_query_is_returned_unchanged(self):
-        url = "dash?embed=true&_g=(refreshInterval:(pause:!t,value:0))"
-
-        self.assertEqual(kibana_helpers.clean_kibana_url(url, "tenant", ["a"]), url)
 
 
 class DictDashboardTests(unittest.TestCase):
@@ -80,12 +46,17 @@ def a_dashboard(namespace: "str | None" = "energy", version="7.0.0", namespaces=
             "optionsJSON": json.dumps({"useMargins": True, "hidePanelTitles": False}),
             "panelsJSON": json.dumps([
                 {"id": "p1", "type": "visualization", "panelRefName": "panel_0"},
-                {"id": "p2", "type": "visualization",
-                 "embeddableConfig": {"colors": {"a b%": "#ffffff"},
-                                      "vis": {"colors": {"c d": "#000000"}}}},
+                {
+                    "id": "p2",
+                    "type": "visualization",
+                    "embeddableConfig": {
+                        "colors": {"a b%": "#ffffff"},
+                        "vis": {"colors": {"c d": "#000000"}},
+                    },
+                },
             ]),
             "kibanaSavedObjectMeta": {
-                "searchSourceJSON": json.dumps({"query": {"query_string": {"query": "status:ok"}}})
+                "searchSourceJSON": json.dumps({"query": {"query": "status:ok"}})
             },
         },
         "references": [{"name": "panel_0", "id": "ref-1", "type": "visualization"}],
@@ -107,56 +78,51 @@ def an_app(**config):
 
 class ComputeKibanaUrlTests(unittest.TestCase):
     def test_an_app_without_a_dashboard_keeps_its_stored_url(self):
-        appl = {"config": {"kibanaId": None, "url": "https://grafana.example/x"}}
+        appl = {"config": {"kibanaId": None, "shorturl": "https://grafana.example/x"}}
 
         self.assertEqual(kibana_helpers.compute_kibana_url({}, appl), "https://grafana.example/x")
 
     def test_an_unknown_dashboard_is_refused(self):
         with self.assertLogs(level="ERROR"):
-            url, shorturl = kibana_helpers.compute_kibana_url({}, an_app())
+            shorturl = kibana_helpers.compute_kibana_url({}, an_app())
 
-        self.assertEqual((url, shorturl), ("INVALIDURL", "INVALIDURL"))
+        self.assertEqual(shorturl, "INVALIDURL")
 
-    def test_the_embed_url_carries_the_time_range_the_query_and_the_space(self):
+    def test_the_short_url_carries_the_time_range_the_refresh_and_the_space(self):
         dashboards = {"abc": a_dashboard()}
 
-        url, shorturl = kibana_helpers.compute_kibana_url(dashboards, an_app())
+        shorturl = kibana_helpers.compute_kibana_url(dashboards, an_app())
 
         self.assertTrue(
-            url.startswith("./kibananyx/s/energy/app/dashboards#/view/abc?embed=true"), url)
-        self.assertIn("time:(from:now-7d,mode:quick,to:now)", url)
-        self.assertIn("refreshInterval:(pause:!t,value:0)", url)
-        self.assertIn("status:ok", url, "the saved query of the dashboard is kept")
-        self.assertIn("_a=(filters:!(),query:", url)
-        self.assertNotIn("panels", url,
+            shorturl.startswith("./kibananyx/s/energy/app/dashboards#/view/abc?embed=true"), shorturl)
+        self.assertIn("time:(from:now-7d,mode:quick,to:now)", shorturl)
+        self.assertIn("refreshInterval:(pause:!t,value:0)", shorturl)
+        self.assertNotIn("panels", shorturl,
                          "Kibana 9 reads the panels from the saved object, not from the URL")
-        self.assertTrue(
-            shorturl.startswith("./kibananyx/s/energy/app/dashboards#/view/abc"), shorturl)
-        self.assertNotIn("_a=", shorturl, "the short URL does not carry the query")
+        self.assertNotIn("_a=", shorturl, "the short URL carries no query")
+        self.assertNotIn("status:ok", shorturl, "the saved query is no longer copied into the URL")
 
     def test_a_default_space_is_not_prefixed(self):
         dashboards = {"abc": a_dashboard(namespace="default")}
 
-        url, _ = kibana_helpers.compute_kibana_url(dashboards, an_app())
+        shorturl = kibana_helpers.compute_kibana_url(dashboards, an_app())
 
-        self.assertTrue(url.startswith("./kibananyx/app/dashboards#/view/abc"), url)
+        self.assertTrue(shorturl.startswith("./kibananyx/app/dashboards#/view/abc"), shorturl)
 
     def test_a_kibana9_dashboard_in_another_space_keeps_its_prefix(self):
         # Kibana 9 stores the spaces in `namespaces` (an array); no `namespace` field.
         dashboards = {"abc": a_dashboard(namespace=None, namespaces=["energy"])}
 
-        url, shorturl = kibana_helpers.compute_kibana_url(dashboards, an_app())
+        shorturl = kibana_helpers.compute_kibana_url(dashboards, an_app())
 
-        self.assertTrue(url.startswith("./kibananyx/s/energy/app/dashboards#/view/abc"), url)
         self.assertTrue(shorturl.startswith("./kibananyx/s/energy/app/dashboards#/view/abc"),
                         shorturl)
 
     def test_a_kibana9_dashboard_in_the_default_space_has_no_prefix(self):
         dashboards = {"abc": a_dashboard(namespace=None, namespaces=["default"])}
 
-        url, shorturl = kibana_helpers.compute_kibana_url(dashboards, an_app())
+        shorturl = kibana_helpers.compute_kibana_url(dashboards, an_app())
 
-        self.assertTrue(url.startswith("./kibananyx/app/dashboards#/view/abc"), url)
         self.assertTrue(shorturl.startswith("./kibananyx/app/dashboards#/view/abc"), shorturl)
 
     def test_the_configured_time_range_and_refresh_win(self):
@@ -165,10 +131,10 @@ class ComputeKibanaUrlTests(unittest.TestCase):
         appl["timeRefresh"] = True
         appl["timeRefreshValue"] = "30"
 
-        url, _ = kibana_helpers.compute_kibana_url(dashboards, appl)
+        shorturl = kibana_helpers.compute_kibana_url(dashboards, appl)
 
-        self.assertIn("time:(from:now-30d,mode:quick,to:now)", url)
-        self.assertIn("refreshInterval:(pause:!f,value:30)", url)
+        self.assertIn("time:(from:now-30d,mode:quick,to:now)", shorturl)
+        self.assertIn("refreshInterval:(pause:!f,value:30)", shorturl)
 
     def test_a_numeric_refresh_value_makes_the_computation_fail(self):
         """`'refreshInterval' in appl["timeRefreshValue"]` on an int raises.
@@ -192,17 +158,17 @@ class ComputeKibanaUrlTests(unittest.TestCase):
         appl["timeRefresh"] = True
         appl["timeRefreshValue"] = "refreshInterval:(pause:!f,value:300000)"
 
-        url, _ = kibana_helpers.compute_kibana_url(dashboards, appl)
+        shorturl = kibana_helpers.compute_kibana_url(dashboards, appl)
 
-        self.assertIn("refreshInterval:(pause:!f,value:300000)", url)
+        self.assertIn("refreshInterval:(pause:!f,value:300000)", shorturl)
 
     def test_an_older_dashboard_does_not_go_through_the_references(self):
         dashboards = {"abc": a_dashboard(version="6.8.0")}
 
-        url, _ = kibana_helpers.compute_kibana_url(dashboards, an_app())
+        shorturl = kibana_helpers.compute_kibana_url(dashboards, an_app())
 
-        self.assertNotIn("panels", url, "the URL carries no panel list, whatever the version")
-        self.assertNotIn("p1", url)
+        self.assertNotIn("panels", shorturl, "the URL carries no panel list, whatever the version")
+        self.assertNotIn("p1", shorturl)
 
 
 class FakeMenuES:
@@ -310,7 +276,7 @@ class ComputeMenusTests(unittest.TestCase):
         titles = [app["title"] for sub in menus[0]["submenus"] for app in sub["apps"]]
         self.assertEqual(titles, ["App A"])
 
-    def test_a_kibana_application_gets_its_url_computed(self):
+    def test_a_kibana_application_gets_its_short_url_computed(self):
         es = FakeMenuES(
             [an_app_document("a1", "Conso", apptags=["console"], type="kibana",
                              config={"kibanaId": "abc", "url": "/old", "shorturl": "/old2"})],
@@ -319,17 +285,19 @@ class ComputeMenusTests(unittest.TestCase):
 
         app = self.build(es, self.user())[0]["submenus"][0]["apps"][0]
 
-        self.assertTrue(app["config"]["url"].startswith("./kibananyx/s/energy/app/dashboards#/view/"))
-        self.assertEqual(len(es.indexed), 1, "the stale url is written back")
+        self.assertTrue(
+            app["config"]["shorturl"].startswith("./kibananyx/s/energy/app/dashboards#/view/"))
+        self.assertEqual(app["config"]["url"], "/old", "the legacy url field is left untouched")
+        self.assertEqual(len(es.indexed), 1, "the stale short url is written back")
 
-    def test_an_application_whose_url_is_already_right_is_not_rewritten(self):
+    def test_an_application_whose_short_url_is_already_right_is_not_rewritten(self):
         expected = kibana_helpers.compute_kibana_url(
             {"abc": a_dashboard()}, an_app()
         )
         es = FakeMenuES(
             [an_app_document("a1", "Conso", apptags=["console"], type="kibana",
-                             config={"kibanaId": "abc", "url": expected[0],
-                                     "shorturl": expected[1]})],
+                             config={"kibanaId": "abc", "url": "/dashboard/abc",
+                                     "shorturl": expected})],
             dashboards=[{"_id": "dashboard:abc", "_source": a_dashboard()["_source"]}],
         )
 
@@ -337,7 +305,7 @@ class ComputeMenusTests(unittest.TestCase):
 
         self.assertEqual(es.indexed, [], "an up-to-date document is not rewritten")
 
-    def test_a_stale_url_is_written_back_to_the_cluster(self):
+    def test_a_stale_short_url_is_written_back_to_the_cluster(self):
         es = FakeMenuES(
             [an_app_document("a1", "Conso", apptags=["console"], type="kibana",
                              config={"kibanaId": "abc", "url": "/dashboard/abc",
@@ -354,13 +322,14 @@ class ComputeMenusTests(unittest.TestCase):
         self.assertEqual((index, identifier), ("nyx_app", "a1"))
         self.assertNotIn("rec_id", body, "the display field is not persisted")
 
-    def test_an_unknown_dashboard_replaces_the_stored_url_with_invalidurl(self):
+    def test_an_unknown_dashboard_replaces_the_stored_short_url_with_invalidurl(self):
         """`compute_kibana_url` refuses by *returning* `INVALIDURL`, it does not raise.
 
         The `try/except` around it in `computeMenus` therefore never runs on that path: the value
         is assigned to the config, and the desync branch below writes it back to Elasticsearch. A
         dashboard removed from `.kibana*` thus wipes the URL the console had for that application.
-        Pinned as it is — keeping the old url would mean checking the return value, a decision.
+        Pinned as it is — keeping the old short url would mean checking the return value, a
+        decision.
         """
         es = FakeMenuES([an_app_document("a1", "Conso", apptags=["console"], type="kibana",
                                          config={"kibanaId": "abc", "url": "/kept",
@@ -369,21 +338,10 @@ class ComputeMenusTests(unittest.TestCase):
         with self.assertLogs(level="ERROR"):
             app = self.build(es, self.user())[0]["submenus"][0]["apps"][0]
 
-        self.assertEqual(app["config"]["url"], "INVALIDURL")
+        self.assertEqual(app["config"]["shorturl"], "INVALIDURL")
+        self.assertEqual(app["config"]["url"], "/kept", "the legacy url field is left untouched")
         self.assertEqual(len(es.indexed), 1, "et la valeur refusee part au cluster")
-        self.assertEqual(es.indexed[0][2]["config"]["url"], "INVALIDURL")
-
-    def test_the_user_filter_is_applied_to_the_computed_url(self):
-        es = FakeMenuES(
-            [an_app_document("a1", "Conso", apptags=["console"], type="kibana",
-                             config={"kibanaId": "abc", "url": "/old", "shorturl": "/old2",
-                                     "filtercolumn": "tenant"})],
-            dashboards=[{"_id": "dashboard:abc", "_source": a_dashboard()["_source"]}],
-        )
-
-        app = self.build(es, self.user(filters=("a", "b")))[0]["submenus"][0]["apps"][0]
-
-        self.assertIn("tenant:a OR tenant:b", app["config"]["url"])
+        self.assertEqual(es.indexed[0][2]["config"]["shorturl"], "INVALIDURL")
 
 
 if __name__ == "__main__":

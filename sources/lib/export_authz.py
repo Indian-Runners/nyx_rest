@@ -44,22 +44,6 @@ def load_rules(es_client, size=1000):
     return [hit.get("_source", {}) for hit in hits]
 
 
-def kibana_indices(matchrequest):
-    """The indices an msearch payload targets.
-
-    `matchrequest` is the raw msearch body: each request is an index line followed by a JSON line.
-    An expression that cannot be read means the export is refused, not allowed by default.
-    """
-    indices = []
-    for line in str(matchrequest or "").splitlines():
-        candidate = line.strip()
-        if not candidate or candidate.startswith("{") or candidate.startswith("}"):
-            continue
-        if re.fullmatch(r"[A-Za-z0-9_\-.*?, ]+", candidate):
-            indices.extend(part.strip() for part in candidate.split(",") if part.strip())
-    return indices
-
-
 def may_export(indice, user, rules):
     """True when this account may export `indice`.
 

@@ -1,5 +1,5 @@
 """
-Data routes: queryFilter, pg_search, generic_search, datasource, kibana_load,
+Data routes: queryFilter, pg_search, generic_search, datasource,
 pg_genericCRUD, genericCRUD.
 """
 
@@ -18,7 +18,7 @@ from es_params import as_dict, search_kwargs
 import state
 from config import settings
 from middleware import (
-    token_required, check_post_parameters, DateTimeEncoder, fingerprint, request_token
+    token_required, check_post_parameters, DateTimeEncoder
 )
 from db_postgres import get_postgres_connection, discard_postgres_connection
 from es_helpers import (
@@ -30,7 +30,7 @@ from lib.concurrency import (
     WILDCARD, BadPrecondition, conflict_body, etag_for, is_conflict, parse_precondition,
     write_condition,
 )
-from common import loadData, get_mappings, kibanaData
+from common import loadData, get_mappings
 from pg_common import loadPGData, getAppByID, get_sql_server_connection
 from helpers.sql_queries import build_crud_query
 
@@ -343,31 +343,6 @@ def register(app, api, name_space):
                 recjson = pd.DataFrame(newrecords).to_json(orient="records")
                 records = json.loads(recjson)
                 return records if flat else {"error": "", "records": records}
-
-    @app.route('/api/v1/kibana_load', methods=['POST'])
-    @token_required()
-    def kibanaLoad(user=None):
-        logger.info("Kibana Load")
-        outputformat = request.args.get("output", "csv")
-        logger.info("Output:" + outputformat)
-        token, _ = request_token(request)
-        if token is None:
-            return {"error": "NO_TOKEN"}
-        logger.info("Kibana msearch key for token " + fingerprint(token))
-        matchrequest = state.redisserver.get("nyx_kib_msearch" + token)
-        if matchrequest is None:
-            # The key is written by nginx when the console asks for an export and lives for as
-            # long as the request. Without it there is no msearch to run: `.decode()` on None
-            # raised AttributeError, which the worker answered with a 500 and an empty body —
-            # an export that failed without saying why.
-            logger.warning("kibana_load: no msearch request for token " + fingerprint(token))
-            return {"error": "NO_EXPORT_REQUEST"}
-        matchrequest = matchrequest.decode('utf-8')
-        logger.info(matchrequest)
-        return kibanaData(
-            state.es, state.conn, matchrequest, user, outputformat,
-            True, state.OUTPUT_URL, state.OUTPUT_FOLDER,
-        )
 
     @app.route('/api/v1/pg_generic/<index>/<col>/<pkey>', methods=['GET', 'POST', 'DELETE'])
     @token_required()
