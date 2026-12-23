@@ -462,6 +462,17 @@ v3.23.6 22/Dec/2026 A SQL record with a NULL date or timestamp is readable again
   and an arrival no departure time, so every row carried a NULL timestamp and no record detail
   opened in the console. A NULL now comes back as `null`, with its `_$type` beside it; the same
   guard is in the SQL Server branch. **742 tests**.
+
+v3.23.7 23/Dec/2026 Short URL only for Kibana: the long URL, its query and the dashboard export are gone
+  The console now uses only a Kibana screen's short URL (`config.shorturl`): `compute_kibana_url`
+  computes that URL alone and no longer reads the dashboard's saved query to write
+  `_a=(filters:!(),query:…)`; `clean_kibana_url` and `clean_kibana_url_0` (query injection and the
+  old iframe embed clean-up, unused) are removed, and `computeMenus` leaves the legacy `config.url`
+  field untouched instead of rewriting it.
+  The dashboard export chain goes with it, since the console's search bar was the only button that
+  triggered it: `POST /api/v1/kibana_load`, `common.kibanaData`, the `REST_LOAD_KIBANA` consumer and
+  its `kibana_indices` allowlist in `nyx_rest_helper` / `lib/export_authz.py`, and the queue in
+  `lib/amq_destinations.py`. **720 tests**.
 """
 
 import json
