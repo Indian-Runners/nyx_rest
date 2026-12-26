@@ -56,18 +56,32 @@ class ElasticVersionTests(unittest.TestCase):
 class FilterReportsTests(unittest.TestCase):
     def records(self):
         return [
-            {"_id": "one", "_source": {"creds": {"user": {"user": "alice@example.com"}}}},
-            {"_id": "two", "_source": {"creds": {"user": {"user": "bob@example.com"}}}},
+            {"_id": "one", "_source": {"creds": {"user": {"id": "alice@example.com",
+                                                           "login": "alice"}}}},
+            {"_id": "two", "_source": {"creds": {"user": {"id": "bob@example.com",
+                                                           "login": "bob"}}}},
             {"_id": "three", "_source": {"creds": {"user": {}}}},
+            {"_id": "legacy", "_source": {"creds": {"user": {"user": "alice@example.com"}}}},
+            {"_id": "legacy-bob", "_source": {"creds": {"user": {"user": "bob@example.com"}}}},
         ]
 
     def test_an_admin_sees_every_report(self):
-        self.assertEqual(len(common.filterReports(self.records(), ADMIN)), 3)
+        self.assertEqual(len(common.filterReports(self.records(), ADMIN)), 5)
 
     def test_a_user_sees_only_the_reports_they_ran(self):
         kept = common.filterReports(self.records(), ALICE)
 
-        self.assertEqual([record["_id"] for record in kept], ["one"])
+        self.assertEqual([record["_id"] for record in kept], ["one", "legacy"])
+
+    def test_a_task_submitted_from_a_session_is_owned_by_its_account_id(self):
+        # `/report/generate` stores the session as `creds.user.id`; the Tasks screen filters
+        # on that same field. A non-admin account must see its finished task, not an empty list.
+        task = {"_id": "id_task", "_source": {"creds": {"user": {
+            "id": "supervisor", "login": "supervisor", "privileges": ["supervisor"]}}}}
+
+        kept = common.filterReports([task], {"id": "supervisor", "privileges": ["supervisor"]})
+
+        self.assertEqual([record["_id"] for record in kept], ["id_task"])
 
     def test_a_report_without_a_user_belongs_to_nobody(self):
         # The document is stamped "NA" when the reporter did not set one; a user whose id is "NA"

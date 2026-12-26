@@ -46,7 +46,17 @@ def filterReports(res,user):
 
     if "admin" in user["privileges"]:
         return res
-    return list(filter(lambda x:True if x["_source"]["creds"]["user"].get("user","NA")==user["id"] else False,res))
+
+    # A task carries the session that submitted it under `creds.user`. The console and
+    # `/report/generate` write the account id there as `id` (the search query filters on
+    # `creds.user.id`); older scheduler documents only carry the legacy `user` alias. Reading
+    # only `user` hid every task from a non-admin account, so the Tasks screen never saw its
+    # own job leave "Waiting".
+    def owner_of(record):
+        creds_user = ((record.get("_source") or {}).get("creds") or {}).get("user") or {}
+        return creds_user.get("id") or creds_user.get("user") or "NA"
+
+    return [x for x in res if owner_of(x) == user["id"]]
 
 def filterReportDefs(res,user):
     logger=logging.getLogger()

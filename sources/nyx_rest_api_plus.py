@@ -473,6 +473,14 @@ v3.23.7 23/Dec/2026 Short URL only for Kibana: the long URL, its query and the d
   triggered it: `POST /api/v1/kibana_load`, `common.kibanaData`, the `REST_LOAD_KIBANA` consumer and
   its `kibana_indices` allowlist in `nyx_rest_helper` / `lib/export_authz.py`, and the queue in
   `lib/amq_destinations.py`. **720 tests**.
+
+v3.23.8 26/Dec/2026 Report tasks visible again to the account that ran them
+  `common.filterReports` compared the record owner with `creds.user.user`, the legacy alias;
+  tasks submitted from a console session carry the account as `creds.user.id` (the field the
+  console's own query filters on). For a non-admin account such as `supervisor`, the Tasks screen
+  therefore received the matching hits but an empty `records` list: the optimistic "Waiting" row
+  stayed a spinner and never became `Finished`, while an administrator saw the same task normally.
+  The filter reads `id` first and falls back to the legacy `user` field. **721 tests**.
 """
 
 import json
