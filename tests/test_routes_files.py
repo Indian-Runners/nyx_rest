@@ -6,6 +6,7 @@
 disk, so an accepted path produces an intercepted `OSError`, not a leak.
 """
 
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -110,6 +111,34 @@ class ListDirTests(RouteTestCase):
     def test_a_missing_parameter_is_refused(self):
         code, body, _ = self.call("post", "/api/v1/listdir", self.simple, {"rec_id": "files-yul"})
         self.assertTrue(body["error"].startswith("MISSING_PARAM"))
+
+
+@unittest.skipUnless(files_routes is not None, "routes.files non importable")
+class ReloadConfigTests(RouteTestCase):
+    route_modules = (files_routes,)
+    documents = {
+        "nyx_user": {
+            "alice@example.com": {
+                "login": "alice@example.com", "privileges": ["YUL"],
+                "language": "en", "filters": [], "theme": "light",
+            },
+        },
+    }
+
+    def test_reload_returns_the_account_theme_over_a_stale_token(self):
+        token = self.login_as("alice@example.com", ["YUL"], theme="auto",
+                              docid="alice@example.com")
+        code, body, _ = self.call("get", "/api/v1/reloadconfig", token)
+        self.assertEqual(body["error"], "")
+        self.assertEqual(body["cred"]["user"]["theme"], "light",
+                         "relire la configuration ne doit pas reappliquer l'ancien theme du jeton")
+
+    def test_reload_uses_a_preference_synced_to_the_token(self):
+        token = self.login_as("alice@example.com", ["YUL"], theme="auto",
+                              docid="alice@example.com")
+        code, body, _ = self.call("get", "/api/v1/reloadconfig", token)
+        self.assertEqual(code, 200)
+        self.assertEqual(body["cred"]["token"], token)
 
 
 @unittest.skipUnless(files_routes is not None, "routes.files non importable")

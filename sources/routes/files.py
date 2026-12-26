@@ -20,7 +20,8 @@ from flask_restx import Resource, fields
 
 import state
 from config import settings
-from middleware import token_required, check_post_parameters, request_token
+from middleware import token_required, check_post_parameters, request_token, getUserFromToken
+from es_read import fetch_document
 from helpers.disk_helper import (
     list_dir, get_all_file_paths, is_path_within_roots, resolve_under_root,
     normalize_log_path,
@@ -263,8 +264,25 @@ def register(app, api, name_space):
         @api.doc(description="Recompute the user menus.", params={'token': 'A valid token'})
         @token_required()
         def get(self, user=None):
-            logger.info(user)
             token, _ = request_token(request)
+            # A preference saved on another worker reaches Redis at once but this worker's
+            # token cache can lag up to five minutes: re-read before answering.
+            fresh = getUserFromToken(request, token, fresh=True)
+            if fresh:
+                user = fresh
+            # The theme lives on the user document. A token issued before the preference was
+            # saved may still carry the old value: read the account's current theme so a
+            # config reload never repaints the console with a stale choice.
+            if isinstance(user, dict):
+                identity = user.get("docid") or user.get("id") or user.get("login")
+                if identity:
+                    error, document = fetch_document(state.es, "nyx_user", identity)
+                    if error == "" and document:
+                        theme = (document.get("_source") or {}).get("theme")
+                        if theme:
+                            user = dict(user)
+                            user["theme"] = theme
+            logger.info(user)
             from kibana_helpers import computeMenus
             finalcategory = computeMenus({"_source": user}, token, "console")
             return {

@@ -482,6 +482,9 @@ class PreferencesTests(RouteTestCase):
         # nothing else moves: not the password, not the privileges, not the language
         for field in ("password", "privileges", "language", "login"):
             self.assertEqual(stored[field], before[field], field)
+        # The live token carries the same value: reloadconfig answers from it.
+        self.assertEqual(json.loads(self.redis.get("nyx_tok_" + self.token))["theme"], "dark")
+        self.assertEqual(self.state.tokens[self.token]["theme"], "dark")
 
     def test_an_unknown_value_is_refused_before_any_write(self):
         for value in ("purple", "", None, 42, ["dark"]):

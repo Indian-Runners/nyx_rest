@@ -172,6 +172,48 @@ def setACookie(privilege, privileges, resp, token):
         logger.info(a)
 
 
+def update_token_payload(token, updates):
+    """Mirror saved account preferences into the live session token.
+
+    `/reloadconfig` answers with the token payload, not with the user document. Before this
+    sync a light account whose token still said `auto` switched to dark when the operator
+    pressed "reload config" in the evening. Redis is updated for the other workers; their
+    in-memory copies expire on their own, and `/reloadconfig` re-reads the payload.
+    """
+    if not token or not updates:
+        return
+    with state.tokenlock:
+        cached = state.tokens.get(token)
+        if isinstance(cached, dict):
+            cached.update(updates)
+            payload = dict(cached)
+        else:
+            payload = None
+    if payload is None:
+        try:
+            raw = state.redisserver.get("nyx_tok_" + str(token))
+        except Exception:
+            logger.warning("Unable to read token payload %s", fingerprint(token), exc_info=True)
+            return
+        if raw is None:
+            return
+        try:
+            payload = json.loads(raw)
+        except (TypeError, ValueError):
+            logger.warning("Unreadable token payload %s", fingerprint(token))
+            return
+        if not isinstance(payload, dict):
+            return
+        payload.update(updates)
+        with state.tokenlock:
+            state.tokens[token] = dict(payload)
+    try:
+        state.redisserver.set("nyx_tok_" + str(token), json.dumps(payload),
+                              state.TOKEN_TTL_SECONDS)
+    except Exception:
+        logger.warning("Unable to update token payload %s", fingerprint(token), exc_info=True)
+
+
 def user_document_id(user):
     """The `nyx_user` document id behind a token payload.
 
@@ -761,6 +803,8 @@ def register(api, name_space):
             except Exception as e:
                 logger.error("Unable to save preferences for %s: %s", user.get("id"), e)
                 return {"error": "storage_failed"}, 500
+            token, _ = request_token(request)
+            update_token_payload(token, updates)
             logger.info("Preferences saved for %s: %s", user.get("id"), ",".join(updates))
             return {"error": "", "preferences": updates}
 
