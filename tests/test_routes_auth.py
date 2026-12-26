@@ -325,6 +325,17 @@ class LogoutTests(RouteTestCase):
         code, body, _ = self.call("get", "/api/v1/status", "00000000-0000-0000-0000-000000000000")
         self.assertEqual(body["error"], "UNKNOWN_TOKEN")
 
+    def test_status_returns_the_session_identity_and_filters(self):
+        token = self.login_as("alice@example.com", ["YUL"], filters=["GHH", "AVP"])
+        code, body, _ = self.call("get", "/api/v1/status", token)
+        self.assertEqual(body["error"], "")
+        self.assertEqual(body["user"]["id"], "alice@example.com")
+        self.assertEqual(body["user"]["login"], "alice@example.com")
+        self.assertEqual(body["user"]["privileges"], ["YUL"])
+        self.assertEqual(body["user"]["filters"], ["GHH", "AVP"])
+        self.assertNotIn("password", body["user"])
+        self.assertNotIn("phone", body["user"])
+
 
 @unittest.skipUnless(auth_routes is not None, "routes.auth non importable")
 class ResetPasswordTests(RouteTestCase):

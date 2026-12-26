@@ -481,6 +481,13 @@ v3.23.8 26/Dec/2026 Report tasks visible again to the account that ran them
   therefore received the matching hits but an empty `records` list: the optimistic "Waiting" row
   stayed a spinner and never became `Finished`, while an administrator saw the same task normally.
   The filter reads `id` first and falls back to the legacy `user` field. **721 tests**.
+
+v3.23.9 26/Dec/2026 The status route tells a validating service whose session it is
+  `GET /api/v1/status` now returns the authenticated caller's `id`, `login`, `privileges`
+  and `filters` beside the health fields (never the password hash or phone). Downstream
+  services that only use it as a token check — `nyx_airport_ui` validates every `/api/*`
+  request there — can apply the user's filters to their own screens and mutations without a
+  second lookup. **722 tests**.
 """
 
 import json

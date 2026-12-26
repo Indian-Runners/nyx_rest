@@ -179,11 +179,22 @@ def register(app, api, name_space):
     class statusRest(Resource):
         @token_required()
         def get(self, user=None):
+            # The session's own identity and filters are returned so a downstream app
+            # (nyx_airport_ui, ...) that validates its token here can apply the same
+            # filter policy as the console, without another lookup endpoint. Never
+            # include the password hash or phone number carried by the user record.
+            current = user or {}
             return {
                 'error': "",
                 'status': 'ok',
                 'version': state.VERSION,
                 'name': state.MODULE,
+                'user': {
+                    'id': current.get('id'),
+                    'login': current.get('login'),
+                    'privileges': list(current.get('privileges') or []),
+                    'filters': list(current.get('filters') or []),
+                },
             }
 
     # -----------------------------------------------------------------------
