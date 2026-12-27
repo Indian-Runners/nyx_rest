@@ -266,6 +266,48 @@ class RegenerateTests(RouteTestCase):
         self.assertEqual(job["task"]["mailSubject"], "Monthly")
         self.assertEqual(job["creds"]["user"]["login"], "alice@example.com")
 
+    def test_replays_a_report_snapshot_stored_as_json_text(self):
+        self.state.es.docs["nyx_reporttask-2026.11"]["id_task_json"] = {
+            "id": "id_task_json",
+            "creds": {"user": {"id": "alice@example.com", "login": "alice"}},
+            "report": json.dumps({
+                "title": "Monthly energy",
+                "reportType": "jasper",
+                "jasper": "./jasperdef/energy.jrxml",
+                "output": ["pdf"],
+                "privileges": [],
+                "parameters": [{"name": "site", "type": "text", "value": "Ghent"}],
+            }),
+            "task": {"mailSubject": "From JSON"},
+        }
+        token = self.login_as("alice@example.com", ["YUL"])
+
+        status, body, _ = self.call("post", "/api/v1/report/regenerate", token=token,
+                                    body={"task": "id_task_json"})
+
+        self.assertEqual(status, 200)
+        self.assertEqual(body["error"], "")
+        job = self.submitted()
+        self.assertEqual(job["report"]["title"], "Monthly energy")
+        self.assertEqual(job["report"]["parameters"][0]["value"], "Ghent")
+        self.assertEqual(job["task"]["mailSubject"], "From JSON")
+
+    def test_an_unreadable_report_snapshot_is_refused_without_publishing(self):
+        self.state.es.docs["nyx_reporttask-2026.11"]["id_task_broken"] = {
+            "id": "id_task_broken",
+            "creds": {"user": {"id": "alice@example.com", "login": "alice"}},
+            "report": "{not-json",
+            "task": {},
+        }
+        token = self.login_as("alice@example.com", ["YUL"])
+
+        status, body, _ = self.call("post", "/api/v1/report/regenerate", token=token,
+                                    body={"task": "id_task_broken"})
+
+        self.assertEqual(status, 409)
+        self.assertEqual(body["error"], "invalid task")
+        self.assertEqual(self.state.conn.sent_to("/queue/NYX_REPORT_STEP1"), [])
+
     def test_the_index_can_be_given_to_avoid_a_wildcard_search(self):
         token = self.login_as("alice@example.com", ["YUL"])
 

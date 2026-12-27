@@ -149,6 +149,25 @@ def load_task(task_id, index=None):
     return hits[0].get("_source"), hits[0].get("_index")
 
 
+def task_report_snapshot(task_doc):
+    """Return the report definition snapshot carried by a task as a dictionary.
+
+    Depending on how the task was indexed, the `report` field can be stored either as an
+    object or as JSON text. Decode the text form before checking privileges or building the
+    job; an unreadable snapshot returns `None`. A missing snapshot stays `{}` for backwards
+    compatibility with old task documents.
+    """
+    report = (task_doc or {}).get("report")
+    if isinstance(report, str):
+        try:
+            report = json.loads(report)
+        except (TypeError, ValueError):
+            return None
+    if report is None:
+        return {}
+    return report if isinstance(report, dict) else None
+
+
 def register(api, name_space):
 
     # -----------------------------------------------------------------------
@@ -222,7 +241,10 @@ def register(api, name_space):
 
             # The task carries the definition as it was when it ran: regenerating replays that
             # snapshot rather than the current definition, so the previous parameters are kept.
-            report = task_doc.get("report") or {}
+            report = task_report_snapshot(task_doc)
+            if report is None:
+                logger.warning("Task %s has an unreadable report snapshot", task_id)
+                return {'error': "invalid task"}, 409
             requester = ((task_doc.get("creds") or {}).get("user") or {}).get("id")
             login = (user or {}).get("id") or (user or {}).get("login")
             if requester and requester != login and not _is_admin(user):
