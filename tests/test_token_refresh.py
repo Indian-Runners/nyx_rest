@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sources"))
 
 import state
-from middleware import getUserFromToken
+from middleware import getUserFromToken, update_token_payload
 
 TOKEN = "11111111-2222-3333-4444-555555555555"
 
@@ -83,6 +83,50 @@ class TokenCacheTests(unittest.TestCase):
         state.tokens[TOKEN] = payload(True)
         state.redisserver = Broken()
         self.assertTrue(getUserFromToken(None, TOKEN, fresh=True)["mustResetPassword"])
+
+
+class TokenPayloadUpdateTests(unittest.TestCase):
+    """`update_token_payload` : une preference enregistree suit la session ouverte."""
+
+    def setUp(self):
+        self.addCleanup(setattr, state, "tokens", state.tokens)
+        self.addCleanup(setattr, state, "redisserver", getattr(state, "redisserver", None))
+        state.tokens = {}
+        self.redis = FakeRedis(payload(False))
+        self.redis.ttl_value = 1800
+        self.redis.ttl = lambda key: self.redis.ttl_value
+        self.redis.set = self._set
+        self.redis.writes = []
+        state.redisserver = self.redis
+
+    def _set(self, key, value, ex=None):
+        self.redis.writes.append((key, ex))
+        self.redis.payload = json.loads(value)
+        return True
+
+    def test_both_copies_are_updated_and_the_ttl_is_kept(self):
+        state.tokens[TOKEN] = payload(False)
+        update_token_payload(TOKEN, {"theme": "light"})
+
+        self.assertEqual(state.tokens[TOKEN]["theme"], "light")
+        self.assertEqual(self.redis.payload["theme"], "light")
+        self.assertEqual(self.redis.writes, [("nyx_tok_" + TOKEN, 1800)])
+
+    def test_a_redis_refusal_still_refreshes_the_worker_copy(self):
+        class Broken:
+            def get(self, key):
+                raise ConnectionError("redis is down")
+
+        state.tokens[TOKEN] = payload(False)
+        state.redisserver = Broken()
+        update_token_payload(TOKEN, {"theme": "dark"})
+
+        self.assertEqual(state.tokens[TOKEN]["theme"], "dark")
+
+    def test_without_token_or_updates_nothing_is_written(self):
+        update_token_payload(None, {"theme": "dark"})
+        update_token_payload(TOKEN, {})
+        self.assertEqual(self.redis.writes, [])
 
 
 if __name__ == "__main__":

@@ -473,6 +473,14 @@ v3.23.7 23/Dec/2026 Short URL only for Kibana: the long URL, its query and the d
   triggered it: `POST /api/v1/kibana_load`, `common.kibanaData`, the `REST_LOAD_KIBANA` consumer and
   its `kibana_indices` allowlist in `nyx_rest_helper` / `lib/export_authz.py`, and the queue in
   `lib/amq_destinations.py`. **720 tests**.
+
+v3.23.8 01/Jan/2027 A saved UI preference follows the open session token
+  `POST /api/v1/cred/preferences` wrote `theme` on the `nyx_user` document but left the
+  session snapshot untouched (`nyx_tok_<token>` in Redis and the workers' five-minute
+  TTLCache): `GET /api/v1/reloadconfig`, the console's "Reload configuration", echoed that
+  snapshot back, so a light theme turned dark again right after a reload. The preferences route
+  now refreshes the token payload on both copies, keeping its remaining TTL, and `reloadconfig`
+  re-reads the user from Redis before answering. **725 tests**.
 """
 
 import json

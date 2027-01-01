@@ -131,6 +131,46 @@ def getUserFromToken(request, token=None, fresh=False):
     return None
 
 
+def update_token_payload(token, updates):
+    """Apply `updates` to the token snapshot this session carries, without changing its TTL.
+
+    The token payload is a snapshot taken at sign-in: `nyx_tok_<token>` in Redis and this
+    worker's copy in `state.tokens` (five-minute `TTLCache`). A preference saved on the
+    `nyx_user` document alone (`theme`) stayed invisible to the open session, so
+    `GET /api/v1/reloadconfig` — which echoes the token's user back to the console — answered
+    the old value and the console repainted the old theme. Both copies are refreshed here with
+    the remaining expiry, so a preference change never extends the session.
+    """
+    if not token or not updates:
+        return
+    key = "nyx_tok_" + str(token)
+    try:
+        with state.tokenlock:
+            raw = state.redisserver.get(key)
+            if raw is None:
+                payload = state.tokens.get(token)
+                if payload is None:
+                    return
+                payload = dict(payload)
+            else:
+                payload = json.loads(raw)
+            payload.update(updates)
+            state.tokens[token] = payload
+            ttl = state.redisserver.ttl(key)
+            if isinstance(ttl, int) and ttl > 0:
+                state.redisserver.set(key, json.dumps(payload), ttl)
+            else:
+                state.redisserver.set(key, json.dumps(payload))
+    except Exception:
+        # This worker's copy is refreshed even when Redis refuses, so the call that just saved
+        # the preference answers with it; the other workers re-read Redis when it comes back.
+        with state.tokenlock:
+            cached = state.tokens.get(token)
+            if cached is not None and isinstance(cached, dict):
+                cached.update(updates)
+        logger.warning("Unable to refresh the token payload %s", fingerprint(token), exc_info=True)
+
+
 def revoke_token(token, reason="ACCOUNT_INACTIVE"):
     """Ends a session on this side: the token is forgotten everywhere, it cannot be replayed.
 

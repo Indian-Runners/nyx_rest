@@ -6,9 +6,11 @@
 disk, so an accepted path produces an intercepted `OSError`, not a leak.
 """
 
+import json
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sources"))
@@ -240,6 +242,29 @@ class DownloadAndUploadTests(RouteTestCase):
                                   {"files": [{"file_name": "a.txt",
                                               "data": base64.b64encode(b"x").decode()}]})
         self.assertEqual(body["error"], "unknown app")
+
+
+class ReloadConfigTests(RouteTestCase):
+    """`GET /reloadconfig` : la console recharge ses menus et re-applique le theme de l'utilisateur."""
+
+    route_modules = (files_routes,)
+
+    def setUp(self):
+        super().setUp()
+        self.token = self.login_as("alice@example.com", ["admin"], theme="auto")
+
+    def test_the_reloaded_user_carries_the_theme_saved_in_redis(self):
+        """Une autre worker a enregistre `theme: light` : la copie locale (5 min) est perimee."""
+        payload = json.loads(self.redis.get("nyx_tok_" + self.token))
+        payload["theme"] = "light"
+        self.redis.set("nyx_tok_" + self.token, json.dumps(payload), 3600)
+        with mock.patch("kibana_helpers.computeMenus", return_value=[]):
+            code, body, _ = self.call("get", "/api/v1/reloadconfig", self.token)
+
+        self.assertEqual(body["error"], "")
+        self.assertEqual(body["cred"]["user"]["theme"], "light")
+        self.assertEqual(self.state.tokens[self.token]["theme"], "light",
+                         "le cache local doit etre remplace par la version fraiche")
 
 
 @unittest.skipUnless(files_routes is not None, "routes.files non importable")

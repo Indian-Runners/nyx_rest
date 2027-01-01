@@ -22,7 +22,8 @@ import state
 from config import settings
 from password_policy import check_new_password
 from middleware import (
-    token_required, check_post_parameters, pushHistoryToELK, fingerprint, request_token
+    token_required, check_post_parameters, pushHistoryToELK, fingerprint, request_token,
+    update_token_payload,
 )
 from kibana_helpers import computeMenus
 from common import loadData
@@ -762,6 +763,10 @@ def register(api, name_space):
                 logger.error("Unable to save preferences for %s: %s", user.get("id"), e)
                 return {"error": "storage_failed"}, 500
             logger.info("Preferences saved for %s: %s", user.get("id"), ",".join(updates))
+            # The open session echoes the user it carries (reloadconfig): refresh the token
+            # snapshot too, or the console gets the old theme back right after saving.
+            token, _ = request_token(request)
+            update_token_payload(token, updates)
             return {"error": "", "preferences": updates}
 
     @name_space.route('/cred/changepassword')

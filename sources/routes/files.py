@@ -20,7 +20,7 @@ from flask_restx import Resource, fields
 
 import state
 from config import settings
-from middleware import token_required, check_post_parameters, request_token
+from middleware import token_required, check_post_parameters, request_token, getUserFromToken
 from helpers.disk_helper import (
     list_dir, get_all_file_paths, is_path_within_roots, resolve_under_root,
     normalize_log_path,
@@ -265,6 +265,11 @@ def register(app, api, name_space):
         def get(self, user=None):
             logger.info(user)
             token, _ = request_token(request)
+            # The decorator hands this worker's cached snapshot (five-minute TTLCache); a
+            # preference saved a moment ago (theme) lives in Redis, so re-read before echoing.
+            fresh = getUserFromToken(request, token, fresh=True) if token else None
+            if fresh is not None:
+                user = fresh
             from kibana_helpers import computeMenus
             finalcategory = computeMenus({"_source": user}, token, "console")
             return {

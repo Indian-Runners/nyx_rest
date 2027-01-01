@@ -500,6 +500,22 @@ class PreferencesTests(RouteTestCase):
         self.assertEqual(body["cred"]["user"].get("theme"), "auto",
                          "la console lit le theme au login : il doit y figurer")
 
+    def test_saving_a_preference_refreshes_the_open_session_token(self):
+        """Le theme change doit se voir tout de suite dans la session ouverte.
+
+        reloadconfig renvoie l'utilisateur porte par le token (`nyx_tok_<token>` en Redis) : sans
+        mise a jour, il repondait l'ancien theme et la console repassait en sombre.
+        """
+        before_ttl = self.redis.ttls.get("nyx_tok_" + self.token)
+        code, body, _ = self.call("post", "/api/v1/cred/preferences", self.token,
+                                  {"theme": "light"})
+        self.assertEqual(body["error"], "", body)
+        stored = json.loads(self.redis.get("nyx_tok_" + self.token))
+        self.assertEqual(stored["theme"], "light")
+        self.assertEqual(self.state.tokens[self.token]["theme"], "light")
+        self.assertEqual(self.redis.ttls["nyx_tok_" + self.token], before_ttl,
+                         "rafraichir le token ne doit pas prolonger la session")
+
     def test_the_route_is_closed_without_a_token(self):
         code, body, _ = self.call("post", "/api/v1/cred/preferences", None, {"theme": "dark"})
         self.assertNotEqual(body.get("error"), "")
